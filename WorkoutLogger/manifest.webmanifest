@@ -1,0 +1,18 @@
+{
+  "name": "Workout Logger",
+  "short_name": "Workout",
+  "description": "A local-first personal workout logger.",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
