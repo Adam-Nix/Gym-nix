@@ -1,0 +1,14 @@
+{
+  "appId": "com.gymnix.workoutlogger",
+  "appName": "Workout Logger",
+  "webDir": "WorkoutLogger",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#000000"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    }
+  }
+}
