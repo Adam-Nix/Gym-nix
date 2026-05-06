@@ -615,6 +615,10 @@ function mergeSimilarExerciseNames() {
 }
 
 function exportLogsAsJson() {
+  if (state.logs.length === 0) {
+    showError('No workouts to export yet.');
+    return;
+  }
   const payload = { exportedAt: new Date().toISOString(), app: 'Workout Logger', version: 1, logs: state.logs };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -625,6 +629,71 @@ function exportLogsAsJson() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function importLogsFromJson() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+
+  input.addEventListener('change', () => {
+    const file = input.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      let parsed;
+      try {
+        parsed = JSON.parse(reader.result);
+      } catch {
+        showError('Could not read file — make sure it is a valid backup.');
+        return;
+      }
+
+      if (parsed?.version !== 1 || !Array.isArray(parsed?.logs)) {
+        showError('File format not recognised. Only backups from this app are supported.');
+        return;
+      }
+
+      const valid = parsed.logs.filter((row) => {
+        if (typeof row.exercise_name !== 'string' || !row.exercise_name.trim()) return false;
+        if (typeof row.logged_at !== 'string') return false;
+        if (row.weight_kg != null && (typeof row.weight_kg !== 'number' || row.weight_kg < 0 || row.weight_kg > 1000)) return false;
+        if (row.reps != null && (!Number.isInteger(row.reps) || row.reps < 1 || row.reps > 999)) return false;
+        if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
+        return true;
+      });
+
+      if (valid.length === 0) {
+        showError('No valid entries found in that backup file.');
+        return;
+      }
+
+      const existingIds = new Set(state.logs.map((l) => l.id));
+      const toAdd = valid.filter((row) => !existingIds.has(row.id)).map((row) => ({
+        ...row,
+        note: typeof row.note === 'string' ? row.note.slice(0, 500) : null,
+      }));
+
+      if (toAdd.length === 0) {
+        showError('All entries in that backup already exist.');
+        return;
+      }
+
+      state.logs = [...state.logs, ...toAdd].sort(
+        (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
+      );
+      saveLogs().catch(() => {});
+      state.activeTab = TAB.history;
+      render();
+      alert(`Imported ${toAdd.length} entries (${valid.length - toAdd.length} already existed).`);
+    };
+
+    reader.onerror = () => showError('Failed to read the file. Please try again.');
+    reader.readAsText(file);
+  });
+
+  input.click();
 }
 
 function maybeInstallApp() {
@@ -906,6 +975,7 @@ function renderHistory(stats) {
     <div class="history-actions">
       <button class="ghost-btn" data-action="merge-names">Merge names</button>
       <button class="ghost-btn" data-action="export-json">Download backup</button>
+      <button class="ghost-btn" data-action="import-json">Import backup</button>
     </div>
 
     <div class="storage-bar">
@@ -1126,6 +1196,10 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'export-json') {
     exportLogsAsJson();
+    return;
+  }
+  if (action === 'import-json') {
+    importLogsFromJson();
     return;
   }
   if (action === 'skip-timer') {
