@@ -3,7 +3,7 @@ const DAY_PLAN = [
     dayNumber: 1,
     title: 'CHEST / SHOULDERS / TRICEPS',
     exercises: [
-      { name: 'Bench Press', sets: 4, repMin: 6, repMax: 8, notes: 'History: 35kg x 8 reps (3/4/26)', category: 'Big' },
+      { name: 'Bench Press', sets: 4, repMin: 6, repMax: 8, notes: '', category: 'Big' },
       { name: 'Incline Dumbbell Press', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
       { name: 'Shoulder Press', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
       { name: 'Lateral Raises', sets: 3, repMin: 12, repMax: 15, notes: '', category: 'Small' },
@@ -14,9 +14,9 @@ const DAY_PLAN = [
     dayNumber: 2,
     title: 'BACK / BICEPS',
     exercises: [
-      { name: 'Lat Pulldown', sets: 4, repMin: 8, repMax: 10, notes: 'History: 29kg x 10 (25/3/26), 35kg x 10 and 41kg x 5 (3/4/26)', category: 'Big' },
-      { name: 'Seated Row', sets: 3, repMin: 8, repMax: 10, notes: 'History: 41kg (25/3/26), 47kg x 5 (30/3/26), 47kg x 8 max (4/1/26)', category: 'Big' },
-      { name: 'Single Arm Dumbbell Row', sets: 3, repMin: 8, repMax: 10, notes: 'History: 10kg max (25/3/26), 12.5kg x 12 for 4 sets (1/4/26)', category: 'Big' },
+      { name: 'Lat Pulldown', sets: 4, repMin: 8, repMax: 10, notes: '', category: 'Big' },
+      { name: 'Seated Row', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
+      { name: 'Single Arm Dumbbell Row', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
       { name: 'Bicep Curls', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Small' },
       { name: 'Hammer Curls', sets: 3, repMin: 10, repMax: 12, notes: '', category: 'Small' },
     ],
@@ -256,8 +256,12 @@ function parseDateString(raw) {
   const month = Number(match[2]);
   let year = Number(match[3]);
   if (year < 100) year += 2000;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return new Date().toISOString();
   const parsed = new Date(year, month - 1, day, 12, 0, 0, 0);
-  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+  if (Number.isNaN(parsed.getTime()) || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
+    return new Date().toISOString();
+  }
+  return parsed.toISOString();
 }
 
 function parseSegmentEntry(exercise, segment) {
@@ -265,17 +269,24 @@ function parseSegmentEntry(exercise, segment) {
   const repsMatch = segment.match(/(\d+)\s*reps?/i);
   const setsMatch = segment.match(/(\d+)\s*sets?/i);
   const dateMatch = segment.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
-  const weight = weightMatch ? Number(weightMatch[1]) : null;
-  const repsValue = repsMatch ? Number(repsMatch[1]) : null;
-  const setsValue = setsMatch ? Number(setsMatch[1]) : 1;
-  if (!weight && !repsValue) return null;
+
+  let weight = weightMatch ? Number(weightMatch[1]) : null;
+  let repsValue = repsMatch ? Number(repsMatch[1]) : null;
+  let setsValue = setsMatch ? Number(setsMatch[1]) : 1;
+
+  if (weight !== null && (Number.isNaN(weight) || weight < 0 || weight > 1000)) weight = null;
+  if (repsValue !== null && (!Number.isInteger(repsValue) || repsValue < 1 || repsValue > 999)) repsValue = null;
+  if (!Number.isInteger(setsValue) || setsValue < 1 || setsValue > 20) setsValue = 1;
+
+  if (weight === null && repsValue === null) return null;
+
   return {
     id: crypto.randomUUID(),
     exercise_name: exercise,
     weight_kg: weight,
     reps: repsValue,
     set_count: setsValue,
-    note: segment.trim(),
+    note: segment.trim().slice(0, 500),
     logged_at: parseDateString(dateMatch ? dateMatch[1] : ''),
   };
 }
@@ -457,6 +468,14 @@ function addWorkoutLog() {
 
   if ((parsedWeight !== null && Number.isNaN(parsedWeight)) || (parsedReps !== null && Number.isNaN(parsedReps))) {
     showError('Weight and reps must be valid numbers.');
+    return;
+  }
+  if (parsedWeight !== null && (parsedWeight < 0 || parsedWeight > 1000)) {
+    showError('Weight must be between 0 and 1000 kg.');
+    return;
+  }
+  if (parsedReps !== null && (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 999)) {
+    showError('Reps must be a whole number between 1 and 999.');
     return;
   }
   if (!Number.isInteger(parsedSets) || parsedSets < 1 || parsedSets > 20) {
@@ -842,7 +861,7 @@ function renderLog(comparison) {
         <div class="input-row">
           <span class="input-row-label">Notes</span>
           <input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}"
-                 placeholder="Optional" />
+                 placeholder="Optional" maxlength="500" />
         </div>
       </div>
 
@@ -861,7 +880,8 @@ function renderLog(comparison) {
         <div class="import-body">
           <p class="import-hint">Paste lines like: <em>Bench Press (35kg 8 reps 3/4/26)</em></p>
           <textarea class="textarea" data-field="bulkImportText"
-                    placeholder="Paste your old notes here">${escapeHtml(state.form.bulkImportText)}</textarea>
+                    placeholder="Paste your old notes here"
+                    maxlength="50000">${escapeHtml(state.form.bulkImportText)}</textarea>
           <button class="ghost-btn" data-action="import-notes">Import</button>
         </div>
       ` : ''}
