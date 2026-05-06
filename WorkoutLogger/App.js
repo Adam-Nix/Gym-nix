@@ -15,6 +15,9 @@ import {
   View,
 } from 'react-native';
 import * as SQLite from 'expo-sqlite';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
 
 const DAY_PLAN = [
   {
@@ -26,7 +29,7 @@ const DAY_PLAN = [
         sets: 4,
         repMin: 6,
         repMax: 8,
-        notes: 'History: 35kg x 8 reps (3/4/26)',
+        notes: '',
         category: 'Big',
       },
       { name: 'Incline Dumbbell Press', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
@@ -44,7 +47,7 @@ const DAY_PLAN = [
         sets: 4,
         repMin: 8,
         repMax: 10,
-        notes: 'History: 29kg x 10 (25/3/26), 35kg x 10 and 41kg x 5 (3/4/26)',
+        notes: '',
         category: 'Big',
       },
       {
@@ -52,7 +55,7 @@ const DAY_PLAN = [
         sets: 3,
         repMin: 8,
         repMax: 10,
-        notes: 'History: 41kg (25/3/26), 47kg x 5 (30/3/26), 47kg x 8 max (4/1/26)',
+        notes: '',
         category: 'Big',
       },
       {
@@ -60,7 +63,7 @@ const DAY_PLAN = [
         sets: 3,
         repMin: 8,
         repMax: 10,
-        notes: 'History: 10kg max (25/3/26), 12.5kg x 12 for 4 sets (1/4/26)',
+        notes: '',
         category: 'Big',
       },
       { name: 'Bicep Curls', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Small' },
@@ -157,7 +160,10 @@ const TAB = {
   PLAN: 'PLAN',
   LOG: 'LOG',
   HISTORY: 'HISTORY',
+  DATA: 'DATA',
 };
+
+const BACKUP_SCHEMA_VERSION = 1;
 
 export default function App() {
   const [db, setDb] = useState(null);
@@ -188,7 +194,7 @@ export default function App() {
           await refreshAll(database);
         }
       } catch (error) {
-        console.error('DB init failed', error);
+        if (__DEV__) console.error('DB init failed', error);
         Alert.alert('Database Error', 'Could not initialize local database.');
       } finally {
         if (isMounted) {
@@ -258,7 +264,7 @@ export default function App() {
     `);
 
     const row = await database.getFirstAsync('SELECT value FROM app_meta WHERE key = ?', ['seed_version']);
-    if (row?.value !== '2') {
+    if (row?.value !== '3') {
       await database.execAsync('DELETE FROM plan_exercises; DELETE FROM plan_days;');
 
       for (const day of DAY_PLAN) {
@@ -314,7 +320,7 @@ export default function App() {
     await database.runAsync(
       'INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       'seed_version',
-      '2'
+      '3'
     );
   };
 
@@ -443,6 +449,14 @@ export default function App() {
       Alert.alert('Invalid values', 'Weight and reps must be numbers.');
       return;
     }
+    if (parsedWeight !== null && (parsedWeight < 0 || parsedWeight > 1000)) {
+      Alert.alert('Invalid weight', 'Weight must be between 0 and 1000 kg.');
+      return;
+    }
+    if (parsedReps !== null && (parsedReps < 1 || parsedReps > 999)) {
+      Alert.alert('Invalid reps', 'Reps must be between 1 and 999.');
+      return;
+    }
     if (!Number.isInteger(parsedSets) || parsedSets < 1 || parsedSets > 20) {
       Alert.alert('Invalid sets', 'Sets must be a whole number between 1 and 20.');
       return;
@@ -495,8 +509,12 @@ export default function App() {
       year += 2000;
     }
 
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      return new Date().toISOString();
+    }
+
     const parsed = new Date(year, month - 1, day, 12, 0, 0, 0);
-    if (Number.isNaN(parsed.getTime())) {
+    if (Number.isNaN(parsed.getTime()) || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
       return new Date().toISOString();
     }
 
@@ -619,6 +637,95 @@ export default function App() {
 
     await loadLogs(db);
     Alert.alert('Merge complete', `Updated ${updated} log names. ${unmatched} still unmatched.`);
+  };
+
+  const exportData = async () => {
+    if (!db) return;
+
+    const rows = await db.getAllAsync(
+      'SELECT exercise_name, weight_kg, reps, set_count, note, logged_at FROM workout_logs ORDER BY logged_at ASC'
+    );
+
+    const payload = JSON.stringify({ schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: new Date().toISOString(), logs: rows }, null, 2);
+    const path = FileSystem.documentDirectory + 'gym-backup.json';
+
+    await FileSystem.writeAsStringAsync(path, payload, { encoding: FileSystem.EncodingType.UTF8 });
+
+    const canShare = await Sharing.isAvailableAsync();
+    if (canShare) {
+      await Sharing.shareAsync(path, { mimeType: 'application/json', dialogTitle: 'Save your gym backup' });
+    } else {
+      Alert.alert('Exported', `Backup saved to:\n${path}`);
+    }
+  };
+
+  const importData = async () => {
+    if (!db) return;
+
+    const result = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
+    if (result.canceled) return;
+
+    let parsed;
+    try {
+      const raw = await FileSystem.readAsStringAsync(result.assets[0].uri, { encoding: FileSystem.EncodingType.UTF8 });
+      parsed = JSON.parse(raw);
+    } catch {
+      Alert.alert('Import failed', 'Could not read the file. Make sure it is a valid gym backup.');
+      return;
+    }
+
+    if (parsed?.schemaVersion !== BACKUP_SCHEMA_VERSION || !Array.isArray(parsed?.logs)) {
+      Alert.alert('Import failed', 'File format not recognised. Only backups from this app are supported.');
+      return;
+    }
+
+    const valid = parsed.logs.filter((row) => {
+      if (typeof row.exercise_name !== 'string' || !row.exercise_name.trim()) return false;
+      if (typeof row.logged_at !== 'string') return false;
+      if (row.weight_kg !== null && (typeof row.weight_kg !== 'number' || row.weight_kg < 0 || row.weight_kg > 1000)) return false;
+      if (row.reps !== null && (typeof row.reps !== 'number' || row.reps < 1 || row.reps > 999)) return false;
+      if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
+      return true;
+    });
+
+    if (valid.length === 0) {
+      Alert.alert('Nothing to import', 'No valid log entries found in the backup.');
+      return;
+    }
+
+    Alert.alert(
+      'Confirm import',
+      `Import ${valid.length} log entries? Existing logs are not removed.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Import',
+          onPress: async () => {
+            let inserted = 0;
+            for (const row of valid) {
+              const existing = await db.getFirstAsync(
+                'SELECT id FROM workout_logs WHERE exercise_name = ? AND logged_at = ?',
+                row.exercise_name,
+                row.logged_at
+              );
+              if (existing) continue;
+              await db.runAsync(
+                'INSERT INTO workout_logs (exercise_name, weight_kg, reps, set_count, note, logged_at) VALUES (?, ?, ?, ?, ?, ?)',
+                row.exercise_name,
+                row.weight_kg ?? null,
+                row.reps ?? null,
+                row.set_count,
+                typeof row.note === 'string' ? row.note.slice(0, 500) : null,
+                row.logged_at
+              );
+              inserted += 1;
+            }
+            await loadLogs(db);
+            Alert.alert('Import complete', `Added ${inserted} entries (${valid.length - inserted} already existed).`);
+          },
+        },
+      ]
+    );
   };
 
   const renderPlan = () => (
@@ -747,6 +854,7 @@ export default function App() {
           placeholder="Optional note"
           placeholderTextColor="#7f8c8d"
           multiline
+          maxLength={500}
         />
 
         <Pressable style={styles.primaryButton} onPress={addWorkoutLog}>
@@ -763,6 +871,7 @@ export default function App() {
             placeholder="Paste your old notes here"
             placeholderTextColor="#7f8c8d"
             multiline
+            maxLength={50000}
           />
           <Pressable style={styles.secondaryButton} onPress={importFromNotes}>
             <Text style={styles.secondaryButtonText}>Import Notes</Text>
@@ -805,6 +914,29 @@ export default function App() {
     />
   );
 
+  const renderData = () => (
+    <ScrollView contentContainerStyle={styles.scrollBody}>
+      <View style={styles.formCard}>
+        <Text style={styles.sectionTitle}>Backup & Restore</Text>
+        <Text style={styles.dataHint}>
+          Your data lives only on this device. Export a backup file to keep it safe or transfer it to a new phone.
+        </Text>
+
+        <Pressable style={styles.primaryButton} onPress={exportData}>
+          <Text style={styles.primaryButtonText}>Export Data</Text>
+        </Pressable>
+
+        <Pressable style={[styles.secondaryButton, styles.dataImportButton]} onPress={importData}>
+          <Text style={styles.secondaryButtonText}>Import Backup</Text>
+        </Pressable>
+
+        <Text style={styles.dataFootnote}>
+          Exported files are plain JSON — open in any text editor. Importing never removes existing entries.
+        </Text>
+      </View>
+    </ScrollView>
+  );
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -820,7 +952,7 @@ export default function App() {
         </View>
 
         <View style={styles.tabBar}>
-          {[TAB.PLAN, TAB.LOG, TAB.HISTORY].map((tab) => (
+          {[TAB.PLAN, TAB.LOG, TAB.HISTORY, TAB.DATA].map((tab) => (
             <Pressable
               key={tab}
               onPress={() => setActiveTab(tab)}
@@ -840,6 +972,7 @@ export default function App() {
         {!loading && activeTab === TAB.PLAN ? renderPlan() : null}
         {!loading && activeTab === TAB.LOG ? renderLog() : null}
         {!loading && activeTab === TAB.HISTORY ? renderHistory() : null}
+        {!loading && activeTab === TAB.DATA ? renderData() : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -1212,5 +1345,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 30,
     fontSize: 14,
+  },
+  dataHint: {
+    color: '#9cb0c4',
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  dataImportButton: {
+    marginTop: 12,
+  },
+  dataFootnote: {
+    marginTop: 20,
+    color: '#7994ab',
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
   },
 });
