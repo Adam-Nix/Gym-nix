@@ -1,94 +1,166 @@
-const DAY_PLAN = [
+const MASTER_EXERCISES = [
+  // Chest
+  ['Bench Press', 'Big', 'Barbell'],
+  ['Incline Bench Press', 'Big', 'Barbell'],
+  ['Decline Bench Press', 'Big', 'Barbell'],
+  ['Close Grip Bench Press', 'Big', 'Barbell'],
+  ['Smith Machine Bench Press', 'Big', 'Machine'],
+  ['Incline Dumbbell Press', 'Big', 'Dumbbell'],
+  ['Flat Dumbbell Press', 'Big', 'Dumbbell'],
+  ['Decline Dumbbell Press', 'Big', 'Dumbbell'],
+  ['Chest Fly Machine', 'Small', 'Machine'],
+  ['Pec Deck', 'Small', 'Machine'],
+  ['Cable Fly', 'Small', 'Cable'],
+  ['Incline Cable Fly', 'Small', 'Cable'],
+  ['Decline Cable Fly', 'Small', 'Cable'],
+  ['Push Up', 'Big', 'Bodyweight'],
+  ['Chest Dips', 'Big', 'Bodyweight'],
+  // Shoulders
+  ['Shoulder Press', 'Big', 'Dumbbell'],
+  ['Seated Dumbbell Shoulder Press', 'Big', 'Dumbbell'],
+  ['Barbell Overhead Press', 'Big', 'Barbell'],
+  ['Arnold Press', 'Big', 'Dumbbell'],
+  ['Behind The Neck Press', 'Big', 'Barbell'],
+  ['Smith Machine Shoulder Press', 'Big', 'Machine'],
+  ['Lateral Raises', 'Small', 'Dumbbell'],
+  ['Cable Lateral Raise', 'Small', 'Cable'],
+  ['Front Raise', 'Small', 'Dumbbell'],
+  ['Rear Delt Fly', 'Small', 'Dumbbell'],
+  ['Face Pull', 'Small', 'Cable'],
+  ['Upright Row', 'Small', 'Barbell'],
+  ['Shrugs', 'Small', 'Barbell'],
+  // Triceps
+  ['Tricep Rope Pushdown', 'Small', 'Cable'],
+  ['Tricep Bar Pushdown', 'Small', 'Cable'],
+  ['Single Arm Tricep Pushdown', 'Small', 'Cable'],
+  ['Overhead Tricep Extension', 'Small', 'Dumbbell'],
+  ['Cable Overhead Tricep Extension', 'Small', 'Cable'],
+  ['Skull Crushers', 'Small', 'Barbell'],
+  ['Diamond Push Up', 'Small', 'Bodyweight'],
+  ['Tricep Dips', 'Small', 'Bodyweight'],
+  // Back
+  ['Lat Pulldown', 'Big', 'Cable'],
+  ['Wide Grip Lat Pulldown', 'Big', 'Cable'],
+  ['Close Grip Lat Pulldown', 'Big', 'Cable'],
+  ['Straight Arm Pulldown', 'Small', 'Cable'],
+  ['Seated Row', 'Big', 'Machine'],
+  ['Cable Row', 'Big', 'Cable'],
+  ['Barbell Row', 'Big', 'Barbell'],
+  ['Pendlay Row', 'Big', 'Barbell'],
+  ['Single Arm Dumbbell Row', 'Big', 'Dumbbell'],
+  ['Incline Dumbbell Row', 'Big', 'Dumbbell'],
+  ['Chest Supported Row', 'Big', 'Machine'],
+  ['T Bar Row', 'Big', 'Machine'],
+  ['Meadows Row', 'Big', 'Barbell'],
+  ['Pull Up', 'Big', 'Bodyweight'],
+  ['Chin Up', 'Big', 'Bodyweight'],
+  ['Rack Pull', 'Big', 'Barbell'],
+  // Biceps
+  ['Bicep Curls', 'Small', 'Dumbbell'],
+  ['Hammer Curls', 'Small', 'Dumbbell'],
+  ['Concentration Curl', 'Small', 'Dumbbell'],
+  ['Incline Dumbbell Curl', 'Small', 'Dumbbell'],
+  ['Spider Curl', 'Small', 'Dumbbell'],
+  ['Zottman Curl', 'Small', 'Dumbbell'],
+  ['Preacher Curl', 'Small', 'Machine'],
+  ['EZ Bar Curl', 'Small', 'Barbell'],
+  ['Barbell Curl', 'Small', 'Barbell'],
+  ['Reverse Curl', 'Small', 'Barbell'],
+  ['Cable Curl', 'Small', 'Cable'],
+  // Legs
+  ['Squats', 'Big', 'Barbell'],
+  ['Front Squat', 'Big', 'Barbell'],
+  ['Box Squat', 'Big', 'Barbell'],
+  ['Sumo Squat', 'Big', 'Barbell'],
+  ['Smith Machine Squat', 'Big', 'Machine'],
+  ['Hack Squat', 'Big', 'Machine'],
+  ['Leg Press', 'Big', 'Machine'],
+  ['Single Leg Press', 'Big', 'Machine'],
+  ['Goblet Squat', 'Big', 'Dumbbell'],
+  ['Bulgarian Split Squat', 'Big', 'Dumbbell'],
+  ['Walking Lunges', 'Big', 'Dumbbell'],
+  ['Reverse Lunge', 'Big', 'Dumbbell'],
+  ['Step Up', 'Big', 'Dumbbell'],
+  ['Romanian Deadlift', 'Big', 'Barbell'],
+  ['Stiff Leg Deadlift', 'Big', 'Barbell'],
+  ['Nordic Curl', 'Small', 'Bodyweight'],
+  ['Hamstring Curl', 'Small', 'Machine'],
+  ['Leg Extension', 'Small', 'Machine'],
+  ['Hip Thrust', 'Big', 'Barbell'],
+  ['Glute Bridge', 'Big', 'Barbell'],
+  ['Calf Raises', 'Small', 'Machine'],
+  ['Seated Calf Raise', 'Small', 'Machine'],
+  ['Standing Calf Raise', 'Small', 'Machine'],
+  ['Leg Press Calf Raise', 'Small', 'Machine'],
+  // Deadlifts
+  ['Deadlift', 'Big', 'Barbell'],
+  ['Sumo Deadlift', 'Big', 'Barbell'],
+  ['Trap Bar Deadlift', 'Big', 'Barbell'],
+  // Core
+  ['Plank', 'Small', 'Bodyweight'],
+  ['Side Plank', 'Small', 'Bodyweight'],
+  ['Crunch', 'Small', 'Bodyweight'],
+  ['Decline Crunch', 'Small', 'Bodyweight'],
+  ['Bicycle Crunch', 'Small', 'Bodyweight'],
+  ['Leg Raise', 'Small', 'Bodyweight'],
+  ['Hanging Leg Raise', 'Small', 'Bodyweight'],
+  ['Ab Wheel Rollout', 'Small', 'Other'],
+  ['Russian Twist', 'Small', 'Bodyweight'],
+  ['Cable Crunch', 'Small', 'Cable'],
+  ['Mountain Climber', 'Small', 'Bodyweight'],
+  ['Dead Bug', 'Small', 'Bodyweight'],
+  ['Pallof Press', 'Small', 'Cable'],
+  // Full Body
+  ['Kettlebell Swing', 'Big', 'Other'],
+  ['Farmers Walk', 'Big', 'Other'],
+  ['Battle Rope', 'Small', 'Other'],
+  ['Clean And Press', 'Big', 'Barbell'],
+  ['Power Clean', 'Big', 'Barbell'],
+];
+
+const DEFAULT_PLAN = [
   {
     dayNumber: 1,
-    title: 'CHEST / SHOULDERS / TRICEPS',
+    title: 'Chest / Shoulders / Triceps',
     exercises: [
-      { name: 'Bench Press', sets: 4, repMin: 6, repMax: 8, notes: '', category: 'Big' },
-      { name: 'Incline Dumbbell Press', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Shoulder Press', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Lateral Raises', sets: 3, repMin: 12, repMax: 15, notes: '', category: 'Small' },
-      { name: 'Tricep Rope Pushdown', sets: 3, repMin: 10, repMax: 12, notes: '', category: 'Small' },
+      { name: 'Bench Press', sets: 4, repMin: 6, repMax: 8, category: 'Big' },
+      { name: 'Incline Dumbbell Press', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Shoulder Press', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Lateral Raises', sets: 3, repMin: 12, repMax: 15, category: 'Small' },
+      { name: 'Tricep Rope Pushdown', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
     ],
   },
   {
     dayNumber: 2,
-    title: 'BACK / BICEPS',
+    title: 'Back / Biceps',
     exercises: [
-      { name: 'Lat Pulldown', sets: 4, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Seated Row', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Single Arm Dumbbell Row', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Bicep Curls', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Small' },
-      { name: 'Hammer Curls', sets: 3, repMin: 10, repMax: 12, notes: '', category: 'Small' },
+      { name: 'Lat Pulldown', sets: 4, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Seated Row', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Single Arm Dumbbell Row', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Bicep Curls', sets: 3, repMin: 8, repMax: 10, category: 'Small' },
+      { name: 'Hammer Curls', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
     ],
   },
   {
     dayNumber: 3,
-    title: 'LEGS',
+    title: 'Legs',
     exercises: [
-      { name: 'Squats', sets: 4, repMin: 6, repMax: 8, notes: '', category: 'Big' },
-      { name: 'Leg Press', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Romanian Deadlift', sets: 3, repMin: 8, repMax: 10, notes: '', category: 'Big' },
-      { name: 'Hamstring Curl', sets: 3, repMin: 10, repMax: 12, notes: '', category: 'Small' },
-      { name: 'Leg Extension', sets: 3, repMin: 10, repMax: 12, notes: '', category: 'Small' },
-      { name: 'Calf Raises', sets: 4, repMin: 12, repMax: 15, notes: '', category: 'Small' },
+      { name: 'Squats', sets: 4, repMin: 6, repMax: 8, category: 'Big' },
+      { name: 'Leg Press', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Romanian Deadlift', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
+      { name: 'Hamstring Curl', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
+      { name: 'Leg Extension', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
+      { name: 'Calf Raises', sets: 4, repMin: 12, repMax: 15, category: 'Small' },
     ],
   },
 ];
 
-const MASTER_EXERCISES = [
-  ['Bench Press', 'Big', 'Barbell'],
-  ['Incline Bench Press', 'Big', 'Barbell'],
-  ['Decline Bench Press', 'Big', 'Barbell'],
-  ['Incline Dumbbell Press', 'Big', 'Dumbbell'],
-  ['Flat Dumbbell Press', 'Big', 'Dumbbell'],
-  ['Chest Fly Machine', 'Small', 'Machine'],
-  ['Cable Fly', 'Small', 'Cable'],
-  ['Push Up', 'Big', 'Bodyweight'],
-  ['Chest Dips', 'Big', 'Bodyweight'],
-  ['Shoulder Press', 'Big', 'Dumbbell'],
-  ['Seated Dumbbell Shoulder Press', 'Big', 'Dumbbell'],
-  ['Barbell Overhead Press', 'Big', 'Barbell'],
-  ['Lateral Raises', 'Small', 'Dumbbell'],
-  ['Front Raise', 'Small', 'Dumbbell'],
-  ['Rear Delt Fly', 'Small', 'Dumbbell'],
-  ['Face Pull', 'Small', 'Cable'],
-  ['Tricep Rope Pushdown', 'Small', 'Cable'],
-  ['Lat Pulldown', 'Big', 'Cable'],
-  ['Wide Grip Lat Pulldown', 'Big', 'Cable'],
-  ['Close Grip Lat Pulldown', 'Big', 'Cable'],
-  ['Seated Row', 'Big', 'Machine'],
-  ['Cable Row', 'Big', 'Cable'],
-  ['Barbell Row', 'Big', 'Barbell'],
-  ['Single Arm Dumbbell Row', 'Big', 'Dumbbell'],
-  ['T Bar Row', 'Big', 'Machine'],
-  ['Pull Up', 'Big', 'Bodyweight'],
-  ['Chin Up', 'Big', 'Bodyweight'],
-  ['Bicep Curls', 'Small', 'Dumbbell'],
-  ['Hammer Curls', 'Small', 'Dumbbell'],
-  ['Preacher Curl', 'Small', 'Machine'],
-  ['Cable Curl', 'Small', 'Cable'],
-  ['Barbell Curl', 'Small', 'Barbell'],
-  ['Squats', 'Big', 'Barbell'],
-  ['Front Squat', 'Big', 'Barbell'],
-  ['Hack Squat', 'Big', 'Machine'],
-  ['Leg Press', 'Big', 'Machine'],
-  ['Romanian Deadlift', 'Big', 'Barbell'],
-  ['Stiff Leg Deadlift', 'Big', 'Barbell'],
-  ['Hamstring Curl', 'Small', 'Machine'],
-  ['Leg Extension', 'Small', 'Machine'],
-  ['Calf Raises', 'Small', 'Machine'],
-  ['Seated Calf Raise', 'Small', 'Machine'],
-  ['Hip Thrust', 'Big', 'Barbell'],
-  ['Bulgarian Split Squat', 'Big', 'Dumbbell'],
-  ['Walking Lunges', 'Big', 'Dumbbell'],
-  ['Goblet Squat', 'Big', 'Dumbbell'],
-  ['Deadlift', 'Big', 'Barbell'],
-];
-
 const STORAGE_KEY = 'workout-logger-web-state-v1';
 const DB_NAME = 'workout-logger-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const LOG_STORE = 'logs';
+const PLAN_STORE = 'plan';
+const PLAN_KEY = 'user-plan';
 const TAB = { plan: 'plan', log: 'log', history: 'history' };
 
 const app = document.getElementById('app');
@@ -97,6 +169,7 @@ const catalog = buildCatalog();
 const state = {
   activeTab: TAB.plan,
   logs: [],
+  plan: JSON.parse(JSON.stringify(DEFAULT_PLAN)),
   form: {
     exerciseName: '',
     weightKg: '',
@@ -107,6 +180,8 @@ const state = {
     search: '',
   },
   pickerOpen: false,
+  pickerMode: 'log',
+  pickerTargetDay: null,
   importOpen: false,
   installEvent: null,
   loading: true,
@@ -117,6 +192,9 @@ const state = {
   undoTimerId: null,
   restTimer: { active: false, remaining: 0, total: 0 },
   _timerInterval: null,
+  planEditMode: false,
+  editingLogId: null,
+  progressExercise: null,
 };
 
 // ===== CATALOG =====
@@ -126,14 +204,11 @@ function buildCatalog() {
   for (const [name, category, equipment] of MASTER_EXERCISES) {
     map.set(name, { name, category, equipment });
   }
-  for (const day of DAY_PLAN) {
-    for (const ex of day.exercises) {
-      if (!map.has(ex.name)) {
-        map.set(ex.name, { name: ex.name, category: ex.category, equipment: 'Mixed' });
-      }
-    }
-  }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function getCatalogCategory(name) {
+  return catalog.find(c => c.name === name)?.category ?? 'Big';
 }
 
 // ===== STORAGE =====
@@ -155,6 +230,9 @@ function openDatabase() {
       const db = request.result;
       if (!db.objectStoreNames.contains(LOG_STORE)) {
         db.createObjectStore(LOG_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(PLAN_STORE)) {
+        db.createObjectStore(PLAN_STORE, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -190,6 +268,29 @@ async function overwriteLogsInDb(logs) {
   });
 }
 
+async function getPlanFromDb() {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(PLAN_STORE, 'readonly');
+    const store = transaction.objectStore(PLAN_STORE);
+    const request = store.get(PLAN_KEY);
+    request.onsuccess = () => resolve(request.result?.days ?? null);
+    request.onerror = () => reject(request.error);
+    transaction.oncomplete = () => db.close();
+  });
+}
+
+async function savePlanToDb(days) {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(PLAN_STORE, 'readwrite');
+    const store = transaction.objectStore(PLAN_STORE);
+    store.put({ id: PLAN_KEY, days });
+    transaction.oncomplete = () => { db.close(); resolve(); };
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
 async function initializeStorage() {
   try {
     const storedLogs = await getAllLogsFromDb();
@@ -200,6 +301,8 @@ async function initializeStorage() {
       state.logs = legacyLogs;
       if (legacyLogs.length > 0) await overwriteLogsInDb(legacyLogs);
     }
+    const savedPlan = await getPlanFromDb();
+    if (savedPlan) state.plan = savedPlan;
     state.storageReady = true;
   } catch (error) {
     console.error('IndexedDB init failed', error);
@@ -240,12 +343,10 @@ function findCatalogMatch(name) {
   if (!normalized) return null;
   const exact = catalog.find((item) => normalizeExerciseName(item.name) === normalized);
   if (exact) return exact;
-  return (
-    catalog.find((item) => {
-      const n = normalizeExerciseName(item.name);
-      return n.includes(normalized) || normalized.includes(n);
-    }) || null
-  );
+  return catalog.find((item) => {
+    const n = normalizeExerciseName(item.name);
+    return n.includes(normalized) || normalized.includes(n);
+  }) || null;
 }
 
 function parseDateString(raw) {
@@ -269,17 +370,13 @@ function parseSegmentEntry(exercise, segment) {
   const repsMatch = segment.match(/(\d+)\s*reps?/i);
   const setsMatch = segment.match(/(\d+)\s*sets?/i);
   const dateMatch = segment.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
-
   let weight = weightMatch ? Number(weightMatch[1]) : null;
   let repsValue = repsMatch ? Number(repsMatch[1]) : null;
   let setsValue = setsMatch ? Number(setsMatch[1]) : 1;
-
   if (weight !== null && (Number.isNaN(weight) || weight < 0 || weight > 1000)) weight = null;
   if (repsValue !== null && (!Number.isInteger(repsValue) || repsValue < 1 || repsValue > 999)) repsValue = null;
   if (!Number.isInteger(setsValue) || setsValue < 1 || setsValue > 20) setsValue = 1;
-
   if (weight === null && repsValue === null) return null;
-
   return {
     id: crypto.randomUUID(),
     exercise_name: exercise,
@@ -300,13 +397,6 @@ function formatSessionDate(dateStr) {
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-function formatShortTime(value) {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
 // ===== DATA / STATS =====
@@ -338,35 +428,28 @@ function getStats() {
   const weekStart = new Date();
   weekStart.setDate(weekStart.getDate() - 6);
   weekStart.setHours(0, 0, 0, 0);
-
   const weekLogs = state.logs.filter((item) => {
     const d = new Date(item.logged_at);
     return !Number.isNaN(d.getTime()) && d >= weekStart;
   });
-
   const weekSessionDays = new Set(
     weekLogs.map((l) => {
       const d = new Date(l.logged_at);
       return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
     })
   ).size;
-
   const personalBest = state.logs.reduce((best, item) => {
     if (item.weight_kg == null) return best;
     if (!best || item.weight_kg > best.weight_kg) return item;
     return best;
   }, null);
-
-  const streak = getWorkoutStreak();
-
   return {
     totalEntries: state.logs.length,
     uniqueExercises: new Set(state.logs.map((item) => item.exercise_name)).size,
-    weekEntries: weekLogs.length,
     weekSessionDays,
     lastLoggedAt: state.logs[0]?.logged_at || null,
     personalBest,
-    streak,
+    streak: getWorkoutStreak(),
   };
 }
 
@@ -438,10 +521,7 @@ function showError(msg) {
   clearTimeout(state.errorTimerId);
   state.errorMessage = msg;
   render();
-  state.errorTimerId = setTimeout(() => {
-    state.errorMessage = null;
-    render();
-  }, 3500);
+  state.errorTimerId = setTimeout(() => { state.errorMessage = null; render(); }, 3500);
 }
 
 function resetLogForm(keepExercise = true) {
@@ -457,34 +537,39 @@ function resetLogForm(keepExercise = true) {
 
 function addWorkoutLog() {
   const matchedExercise = findCatalogMatch(state.form.exerciseName);
-  if (!matchedExercise) {
-    showError('Select an exercise from the list first.');
-    return;
-  }
+  if (!matchedExercise) { showError('Select an exercise from the list first.'); return; }
 
   const parsedWeight = state.form.weightKg.trim() ? Number(state.form.weightKg) : null;
   const parsedReps = state.form.reps.trim() ? Number(state.form.reps) : null;
   const parsedSets = state.form.setCount.trim() ? Number(state.form.setCount) : 1;
 
   if ((parsedWeight !== null && Number.isNaN(parsedWeight)) || (parsedReps !== null && Number.isNaN(parsedReps))) {
-    showError('Weight and reps must be valid numbers.');
-    return;
+    showError('Weight and reps must be valid numbers.'); return;
   }
   if (parsedWeight !== null && (parsedWeight < 0 || parsedWeight > 1000)) {
-    showError('Weight must be between 0 and 1000 kg.');
-    return;
+    showError('Weight must be between 0 and 1000 kg.'); return;
   }
   if (parsedReps !== null && (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 999)) {
-    showError('Reps must be a whole number between 1 and 999.');
-    return;
+    showError('Reps must be a whole number between 1 and 999.'); return;
   }
   if (!Number.isInteger(parsedSets) || parsedSets < 1 || parsedSets > 20) {
-    showError('Sets must be a whole number between 1 and 20.');
+    showError('Sets must be a whole number between 1 and 20.'); return;
+  }
+
+  if (state.editingLogId) {
+    state.logs = state.logs.map(l => {
+      if (l.id !== state.editingLogId) return l;
+      return { ...l, exercise_name: matchedExercise.name, weight_kg: parsedWeight, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null };
+    });
+    state.editingLogId = null;
+    saveLogs().catch(err => console.error('Failed to save edit', err));
+    resetLogForm(false);
+    state.activeTab = TAB.history;
+    render();
     return;
   }
 
   const isPR = isNewPersonalBest(matchedExercise.name, parsedWeight);
-
   state.logs.unshift({
     id: crypto.randomUUID(),
     exercise_name: matchedExercise.name,
@@ -495,32 +580,42 @@ function addWorkoutLog() {
     logged_at: new Date().toISOString(),
     pr: isPR,
   });
-
   saveLogs().catch((err) => console.error('Failed to persist workout log', err));
-
   startRestTimer(matchedExercise.category === 'Big');
-
   state.form.exerciseName = matchedExercise.name;
   resetLogForm(true);
   state.activeTab = TAB.history;
   render();
 }
 
+function startEditLog(id) {
+  const entry = state.logs.find(l => l.id === id);
+  if (!entry) return;
+  state.editingLogId = id;
+  state.form.exerciseName = entry.exercise_name;
+  state.form.weightKg = entry.weight_kg != null ? String(entry.weight_kg) : '';
+  state.form.reps = entry.reps != null ? String(entry.reps) : '';
+  state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
+  state.form.note = entry.note || '';
+  state.activeTab = TAB.log;
+  render();
+}
+
+function cancelEditLog() {
+  state.editingLogId = null;
+  resetLogForm(false);
+  render();
+}
+
 function deleteLog(id) {
   const entry = state.logs.find((item) => item.id === id);
   if (!entry) return;
-
   clearTimeout(state.undoTimerId);
   state.undoEntry = entry;
   state.logs = state.logs.filter((item) => item.id !== id);
-
   saveLogs().catch((err) => console.error('Failed to persist delete', err));
   render();
-
-  state.undoTimerId = setTimeout(() => {
-    state.undoEntry = null;
-    state.undoTimerId = null;
-  }, 5000);
+  state.undoTimerId = setTimeout(() => { state.undoEntry = null; state.undoTimerId = null; }, 5000);
 }
 
 function undoDelete() {
@@ -529,9 +624,7 @@ function undoDelete() {
   const entry = state.undoEntry;
   state.undoEntry = null;
   state.undoTimerId = null;
-  state.logs = [entry, ...state.logs].sort(
-    (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
-  );
+  state.logs = [entry, ...state.logs].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
   saveLogs().catch((err) => console.error('Failed to persist undo', err));
   render();
 }
@@ -550,19 +643,13 @@ function quickLogEntry(id) {
 
 function importFromNotes() {
   const rawText = state.form.bulkImportText.trim();
-  if (!rawText) {
-    showError('Paste your old notes into the import box first.');
-    return;
-  }
-
+  if (!rawText) { showError('Paste your old notes into the import box first.'); return; }
   const lines = rawText.split('\n').map((l) => l.trim()).filter(Boolean);
   const entries = [];
-
   for (const line of lines) {
     const bracketSegments = [...line.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]);
     const baseName = line.split('(')[0].replace(/\.+$/g, '').trim();
     const fallbackName = baseName || line;
-
     if (bracketSegments.length > 0) {
       for (const segment of bracketSegments) {
         const parsed = parseSegmentEntry(fallbackName, segment);
@@ -570,16 +657,10 @@ function importFromNotes() {
       }
       continue;
     }
-
     const parsedWhole = parseSegmentEntry(fallbackName, line);
     if (parsedWhole) entries.push(parsedWhole);
   }
-
-  if (entries.length === 0) {
-    showError('No valid kg/reps lines were detected.');
-    return;
-  }
-
+  if (entries.length === 0) { showError('No valid kg/reps lines were detected.'); return; }
   let skipped = 0;
   const normalizedEntries = [];
   for (const item of entries) {
@@ -587,13 +668,9 @@ function importFromNotes() {
     if (!matchedExercise) { skipped++; continue; }
     normalizedEntries.push({ ...item, exercise_name: matchedExercise.name });
   }
-
-  state.logs = [...normalizedEntries, ...state.logs].sort((a, b) =>
-    new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
-  );
+  state.logs = [...normalizedEntries, ...state.logs].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
   state.form.bulkImportText = '';
   state.importOpen = false;
-
   saveLogs().catch((err) => console.error('Failed to persist import', err));
   state.activeTab = TAB.history;
   render();
@@ -601,10 +678,7 @@ function importFromNotes() {
 }
 
 function exportLogsAsJson() {
-  if (state.logs.length === 0) {
-    showError('No workouts to export yet.');
-    return;
-  }
+  if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
   const payload = { exportedAt: new Date().toISOString(), app: 'Workout Logger', version: 1, logs: state.logs };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -621,26 +695,14 @@ function importLogsFromJson() {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.json,application/json';
-
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = () => {
       let parsed;
-      try {
-        parsed = JSON.parse(reader.result);
-      } catch {
-        showError('Could not read file — make sure it is a valid backup.');
-        return;
-      }
-
-      if (parsed?.version !== 1 || !Array.isArray(parsed?.logs)) {
-        showError('File format not recognised. Only backups from this app are supported.');
-        return;
-      }
-
+      try { parsed = JSON.parse(reader.result); } catch { showError('Could not read file — make sure it is a valid backup.'); return; }
+      if (parsed?.version !== 1 || !Array.isArray(parsed?.logs)) { showError('File format not recognised.'); return; }
       const valid = parsed.logs.filter((row) => {
         if (typeof row.exercise_name !== 'string' || !row.exercise_name.trim()) return false;
         if (typeof row.logged_at !== 'string') return false;
@@ -649,46 +711,62 @@ function importLogsFromJson() {
         if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
         return true;
       });
-
-      if (valid.length === 0) {
-        showError('No valid entries found in that backup file.');
-        return;
-      }
-
+      if (valid.length === 0) { showError('No valid entries found in that backup file.'); return; }
       const existingIds = new Set(state.logs.map((l) => l.id));
-      const toAdd = valid.filter((row) => !existingIds.has(row.id)).map((row) => ({
-        ...row,
-        note: typeof row.note === 'string' ? row.note.slice(0, 500) : null,
-      }));
-
-      if (toAdd.length === 0) {
-        showError('All entries in that backup already exist.');
-        return;
-      }
-
-      state.logs = [...state.logs, ...toAdd].sort(
-        (a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime()
-      );
+      const toAdd = valid.filter((row) => !existingIds.has(row.id)).map((row) => ({ ...row, note: typeof row.note === 'string' ? row.note.slice(0, 500) : null }));
+      if (toAdd.length === 0) { showError('All entries in that backup already exist.'); return; }
+      state.logs = [...state.logs, ...toAdd].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
       saveLogs().catch(() => {});
       state.activeTab = TAB.history;
       render();
       alert(`Imported ${toAdd.length} entries (${valid.length - toAdd.length} already existed).`);
     };
-
     reader.onerror = () => showError('Failed to read the file. Please try again.');
     reader.readAsText(file);
   });
-
   input.click();
 }
 
 function maybeInstallApp() {
   if (!state.installEvent) return;
   state.installEvent.prompt();
-  state.installEvent.userChoice.finally(() => {
-    state.installEvent = null;
-    render();
-  });
+  state.installEvent.userChoice.finally(() => { state.installEvent = null; render(); });
+}
+
+// ===== PLAN EDITING =====
+
+function addDayToPlan() {
+  const n = state.plan.length + 1;
+  state.plan.push({ dayNumber: n, title: `Day ${n}`, exercises: [] });
+  render();
+}
+
+function removeDayFromPlan(dayIndex) {
+  state.plan.splice(dayIndex, 1);
+  state.plan.forEach((d, i) => { d.dayNumber = i + 1; });
+  render();
+}
+
+function addExerciseToPlanDay(dayIndex, exerciseName) {
+  const match = catalog.find(c => c.name === exerciseName);
+  if (!match || dayIndex >= state.plan.length) return;
+  state.plan[dayIndex].exercises.push({ name: match.name, sets: 3, repMin: 8, repMax: 12, category: match.category });
+  state.pickerOpen = false;
+  state.pickerMode = 'log';
+  state.pickerTargetDay = null;
+  state.form.search = '';
+  render();
+}
+
+function removeExerciseFromDay(dayIndex, exIndex) {
+  state.plan[dayIndex].exercises.splice(exIndex, 1);
+  render();
+}
+
+function finishPlanEdit() {
+  state.planEditMode = false;
+  savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+  render();
 }
 
 // ===== REST TIMER =====
@@ -739,259 +817,285 @@ function updateBottomNav() {
   const nav = document.getElementById('bottom-nav');
   if (!nav) return;
   const tabs = [
-    {
-      id: TAB.plan,
-      label: 'Plan',
-      svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`,
-    },
-    {
-      id: TAB.log,
-      label: 'Log',
-      svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`,
-    },
-    {
-      id: TAB.history,
-      label: 'History',
-      svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`,
-    },
+    { id: TAB.plan, label: 'Plan', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>` },
+    { id: TAB.log, label: 'Log', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>` },
+    { id: TAB.history, label: 'History', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>` },
   ];
-  nav.innerHTML = `
-    <div class="nav-inner">
-      ${tabs.map((t) => `
-        <button class="nav-tab ${state.activeTab === t.id ? 'active' : ''}" data-action="switch-tab" data-tab="${t.id}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-               stroke-linecap="round" stroke-linejoin="round">${t.svg}</svg>
-          <span class="nav-tab-label">${t.label}</span>
-        </button>
-      `).join('')}
-    </div>
-  `;
+  nav.innerHTML = `<div class="nav-inner">${tabs.map((t) => `
+    <button class="nav-tab ${state.activeTab === t.id ? 'active' : ''}" data-action="switch-tab" data-tab="${t.id}">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${t.svg}</svg>
+      <span class="nav-tab-label">${t.label}</span>
+    </button>`).join('')}</div>`;
+}
+
+// ===== PROGRESS CHART =====
+
+function renderProgressChart(exerciseName) {
+  const sorted = state.logs
+    .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
+    .slice()
+    .sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
+
+  if (sorted.length === 0) return '<div class="chart-empty">No weight data logged yet</div>';
+
+  const sessionMap = new Map();
+  for (const log of sorted) {
+    const d = new Date(log.logged_at);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const current = sessionMap.get(key);
+    if (!current || log.weight_kg > current.weight) {
+      sessionMap.set(key, { date: log.logged_at, weight: log.weight_kg });
+    }
+  }
+
+  const sessions = [...sessionMap.values()].slice(-15);
+  if (sessions.length < 2) {
+    return `<div class="chart-empty">Only 1 session — ${sessions[0]?.weight ?? '–'} kg. Log more to see a trend.</div>`;
+  }
+
+  const weights = sessions.map(s => s.weight);
+  const minW = Math.min(...weights);
+  const maxW = Math.max(...weights);
+  const range = maxW - minW || 1;
+  const W = 280, H = 90, PX = 12, PY = 16;
+  const plotW = W - PX * 2;
+  const plotH = H - PY * 2;
+
+  const coords = sessions.map((s, i) => ({
+    x: PX + (i / (sessions.length - 1)) * plotW,
+    y: PY + (1 - (s.weight - minW) / range) * plotH,
+    weight: s.weight,
+    date: s.date,
+  }));
+
+  const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const last = coords[coords.length - 1];
+
+  return `
+    <div class="chart-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
+        <polyline points="${polyPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"/>`).join('')}
+        <text x="${last.x.toFixed(1)}" y="${Math.max(PY - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label">${last.weight}kg</text>
+      </svg>
+      <div class="chart-meta">
+        <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
+        <span class="chart-range">${minW}–${maxW} kg · ${sessions.length} sessions</span>
+        <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
+      </div>
+    </div>`;
+}
+
+function renderProgressModal() {
+  if (!state.progressExercise) return '';
+  return `
+    <div class="overlay" id="progress-overlay">
+      <div class="picker-sheet">
+        <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+        <div class="sheet-header">
+          <span class="sheet-title">${escapeHtml(state.progressExercise)}</span>
+          <button class="sheet-close" data-action="close-progress">✕</button>
+        </div>
+        <div style="padding: 0.5rem 1.1rem 2rem;">
+          ${renderProgressChart(state.progressExercise)}
+        </div>
+      </div>
+    </div>`;
 }
 
 // ===== RENDER =====
 
+function renderDayCard(day) {
+  return `
+    <div class="day-card">
+      <div class="day-card-top">
+        <div>
+          <div class="day-number-label">Day ${day.dayNumber}</div>
+          <div class="day-name">${escapeHtml(day.title)}</div>
+        </div>
+        <div class="day-top-right">
+          <span class="day-count-pill">${day.exercises.length} moves</span>
+          <button class="start-btn" data-action="start-day" data-day="${day.dayNumber}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            Start
+          </button>
+        </div>
+      </div>
+      <div class="exercise-rows">
+        ${day.exercises.map(ex => {
+          const cat = ex.category ?? getCatalogCategory(ex.name);
+          return `<div class="ex-row">
+            <div>
+              <div class="ex-name">${escapeHtml(ex.name)}</div>
+              <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps</div>
+            </div>
+            <span class="ex-tag ${cat === 'Big' ? 'big' : 'small'}">${cat}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="rest-guide">
+        <span class="rest-item">Big lifts: 3–4 min rest</span>
+        <span class="rest-item">Accessories: 1 min rest</span>
+      </div>
+    </div>`;
+}
+
+function renderDayCardEdit(day, dayIndex) {
+  return `
+    <div class="day-card day-card--edit">
+      <div class="day-edit-top">
+        <div class="day-number-label">Day ${day.dayNumber}</div>
+        <div class="day-edit-title-row">
+          <input class="day-title-input" data-plan-day="${dayIndex}" data-plan-field="title"
+                 value="${escapeHtml(day.title)}" placeholder="Day name" />
+          <button class="remove-day-btn" data-action="remove-day" data-day-index="${dayIndex}" title="Remove day">✕</button>
+        </div>
+      </div>
+      <div class="plan-ex-list">
+        ${day.exercises.map((ex, exIndex) => `
+          <div class="plan-ex-row">
+            <span class="plan-ex-name">${escapeHtml(ex.name)}</span>
+            <div class="plan-ex-controls">
+              <input class="plan-num-input" type="number" min="1" max="10" inputmode="numeric"
+                     data-plan-day="${dayIndex}" data-plan-ex="${exIndex}" data-plan-field="sets"
+                     value="${ex.sets}" />
+              <span class="plan-sep">sets</span>
+              <input class="plan-num-input" type="number" min="1" max="50" inputmode="numeric"
+                     data-plan-day="${dayIndex}" data-plan-ex="${exIndex}" data-plan-field="repMin"
+                     value="${ex.repMin}" />
+              <span class="plan-sep">–</span>
+              <input class="plan-num-input" type="number" min="1" max="50" inputmode="numeric"
+                     data-plan-day="${dayIndex}" data-plan-ex="${exIndex}" data-plan-field="repMax"
+                     value="${ex.repMax}" />
+              <span class="plan-sep">reps</span>
+              <button class="plan-ex-remove" data-action="remove-plan-ex"
+                      data-day-index="${dayIndex}" data-ex-index="${exIndex}">✕</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <button class="add-ex-btn" data-action="open-plan-picker" data-day-index="${dayIndex}">+ Add Exercise</button>
+    </div>`;
+}
+
 function renderPlan(stats) {
+  const editMode = state.planEditMode;
   return `
     <div class="page-header">
-      <div class="page-title">Your Plan</div>
-      <div class="page-subtitle">${stats.lastLoggedAt ? formatSessionDate(stats.lastLoggedAt) : 'No sessions yet'}</div>
-    </div>
-
-    <div class="stats-row">
-      <div class="stat-chip">
-        <span class="stat-value ${stats.streak > 0 ? 'orange' : ''}">${stats.streak}</span>
-        <span class="stat-label">Streak</span>
-      </div>
-      <div class="stat-chip">
-        <span class="stat-value green">${stats.weekSessionDays}</span>
-        <span class="stat-label">This week</span>
-      </div>
-      <div class="stat-chip">
-        <span class="stat-value blue">${stats.totalEntries}</span>
-        <span class="stat-label">Total sets</span>
-      </div>
-      <div class="stat-chip">
-        <span class="stat-value">${stats.uniqueExercises}</span>
-        <span class="stat-label">Exercises</span>
+      <div class="plan-header-row">
+        <div>
+          <div class="page-title">Your Plan</div>
+          <div class="page-subtitle">${stats.lastLoggedAt ? formatSessionDate(stats.lastLoggedAt) : 'No sessions yet'}</div>
+        </div>
+        ${editMode
+          ? `<button class="plan-done-btn" data-action="finish-plan-edit">Done</button>`
+          : `<button class="plan-edit-btn" data-action="start-plan-edit">Edit Plan</button>`}
       </div>
     </div>
 
-    ${state.installEvent ? `
-      <div class="install-banner">
-        <span class="install-text">Add to home screen for the full app experience</span>
-        <button class="install-action" data-action="install-app">Install</button>
+    ${!editMode ? `
+      <div class="stats-row">
+        <div class="stat-chip"><span class="stat-value ${stats.streak > 0 ? 'orange' : ''}">${stats.streak}</span><span class="stat-label">Streak</span></div>
+        <div class="stat-chip"><span class="stat-value green">${stats.weekSessionDays}</span><span class="stat-label">This week</span></div>
+        <div class="stat-chip"><span class="stat-value blue">${stats.totalEntries}</span><span class="stat-label">Total sets</span></div>
+        <div class="stat-chip"><span class="stat-value">${stats.uniqueExercises}</span><span class="stat-label">Exercises</span></div>
       </div>
+      ${state.installEvent ? `
+        <div class="install-banner">
+          <span class="install-text">Add to home screen for the full app experience</span>
+          <button class="install-action" data-action="install-app">Install</button>
+        </div>` : ''}
     ` : ''}
 
     <div class="section-stack">
-      ${DAY_PLAN.map((day) => `
-        <div class="day-card">
-          <div class="day-card-top">
-            <div>
-              <div class="day-number-label">Day ${day.dayNumber}</div>
-              <div class="day-name">${escapeHtml(day.title)}</div>
-            </div>
-            <div class="day-top-right">
-              <span class="day-count-pill">${day.exercises.length} moves</span>
-              <button class="start-btn" data-action="start-day" data-day="${day.dayNumber}">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"/>
-                </svg>
-                Start
-              </button>
-            </div>
-          </div>
-
-          <div class="exercise-rows">
-            ${day.exercises.map((ex) => `
-              <div class="ex-row">
-                <div>
-                  <div class="ex-name">${escapeHtml(ex.name)}</div>
-                  <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps</div>
-                  ${ex.notes ? `<div class="ex-note">${escapeHtml(ex.notes)}</div>` : ''}
-                </div>
-                <span class="ex-tag ${ex.category === 'Big' ? 'big' : 'small'}">${escapeHtml(ex.category)}</span>
-              </div>
-            `).join('')}
-          </div>
-
-          <div class="rest-guide">
-            <span class="rest-item">Big lifts: 3–4 min rest</span>
-            <span class="rest-item">Accessories: 1 min rest</span>
-          </div>
-        </div>
-      `).join('')}
-    </div>
-  `;
+      ${state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
+      ${editMode ? `<button class="add-day-btn" data-action="add-day">+ Add Day</button>` : ''}
+    </div>`;
 }
 
 function renderLog(comparison) {
   const suggestions = getSuggestions();
-  const lastStr = comparison?.latest
-    ? `${comparison.latest.weight_kg ?? '–'} kg × ${comparison.latest.reps ?? '–'} reps`
-    : 'No history yet';
-  const bestStr = comparison?.best
-    ? `${comparison.best.weight_kg} kg`
-    : '–';
+  const isEditing = !!state.editingLogId;
+  const lastStr = comparison?.latest ? `${comparison.latest.weight_kg ?? '–'} kg × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
+  const bestStr = comparison?.best ? `${comparison.best.weight_kg} kg` : '–';
 
   return `
     <div class="page-header">
-      <div class="page-title">Log Set</div>
+      <div class="page-title">${isEditing ? 'Edit Set' : 'Log Set'}</div>
     </div>
-
     <div class="log-stack">
       ${state.errorMessage ? `<div class="error-banner">${escapeHtml(state.errorMessage)}</div>` : ''}
-
       <button class="exercise-picker-btn" data-action="open-picker">
         <div class="picker-btn-inner">
           <div class="picker-btn-kicker">Exercise</div>
-          <div class="picker-btn-value ${state.form.exerciseName ? '' : 'empty'}">
-            ${escapeHtml(state.form.exerciseName || 'Select exercise')}
-          </div>
+          <div class="picker-btn-value ${state.form.exerciseName ? '' : 'empty'}">${escapeHtml(state.form.exerciseName || 'Select exercise')}</div>
         </div>
-        <svg class="picker-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none"
-             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="6 9 12 15 18 9"/>
-        </svg>
+        <svg class="picker-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
-
       <div class="chips-scroll">
         ${suggestions.map((item) => `
-          <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}"
-                  data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">
-            ${escapeHtml(item.name)}
-          </button>
+          <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}" data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
         `).join('')}
       </div>
-
       ${comparison ? `
         <div class="perf-card">
-          <div>
-            <div class="perf-label">Last logged</div>
-            <div class="perf-value">${escapeHtml(lastStr)}</div>
-          </div>
-          <div>
-            <div class="perf-label">Personal best</div>
-            <div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div>
-          </div>
-        </div>
-      ` : ''}
-
+          <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
+          <div><div class="perf-label">Personal best</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div></div>
+        </div>` : ''}
       <div class="input-card">
-        <div class="input-row">
-          <span class="input-row-label">Weight kg</span>
-          <input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}"
-                 inputmode="decimal" placeholder="e.g. 35" />
-        </div>
-        <div class="input-row">
-          <span class="input-row-label">Reps</span>
-          <input class="input-field" data-field="reps" value="${escapeHtml(state.form.reps)}"
-                 inputmode="numeric" placeholder="e.g. 8" />
-        </div>
-        <div class="input-row">
-          <span class="input-row-label">Sets</span>
-          <input class="input-field" data-field="setCount" value="${escapeHtml(state.form.setCount)}"
-                 inputmode="numeric" placeholder="1" />
-        </div>
-        <div class="input-row">
-          <span class="input-row-label">Notes</span>
-          <input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}"
-                 placeholder="Optional" maxlength="500" />
-        </div>
+        <div class="input-row"><span class="input-row-label">Weight kg</span><input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. 35" /></div>
+        <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
+        <div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>
+        <div class="input-row"><span class="input-row-label">Notes</span><input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}" placeholder="Optional" maxlength="500" /></div>
       </div>
-
-      <button class="save-btn" data-action="save-log">Log Set</button>
-
-      <button class="import-toggle-btn" data-action="toggle-import">
-        <svg class="import-chevron ${state.importOpen ? 'open' : ''}" width="14" height="14"
-             viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-             stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="9 18 15 12 9 6"/>
-        </svg>
-        Import from notes
-      </button>
-
-      ${state.importOpen ? `
-        <div class="import-body">
-          <p class="import-hint">Paste lines like: <em>Bench Press (35kg 8 reps 3/4/26)</em></p>
-          <textarea class="textarea" data-field="bulkImportText"
-                    placeholder="Paste your old notes here"
-                    maxlength="50000">${escapeHtml(state.form.bulkImportText)}</textarea>
-          <button class="ghost-btn" data-action="import-notes">Import</button>
-        </div>
-      ` : ''}
-    </div>
-  `;
+      <button class="save-btn" data-action="save-log">${isEditing ? 'Update Set' : 'Log Set'}</button>
+      ${isEditing ? `<button class="ghost-btn" data-action="cancel-edit">Cancel</button>` : `
+        <button class="import-toggle-btn" data-action="toggle-import">
+          <svg class="import-chevron ${state.importOpen ? 'open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          Import from notes
+        </button>
+        ${state.importOpen ? `
+          <div class="import-body">
+            <p class="import-hint">Paste lines like: <em>Bench Press (35kg 8 reps 3/4/26)</em></p>
+            <textarea class="textarea" data-field="bulkImportText" placeholder="Paste your old notes here" maxlength="50000">${escapeHtml(state.form.bulkImportText)}</textarea>
+            <button class="ghost-btn" data-action="import-notes">Import</button>
+          </div>` : ''}
+      `}
+    </div>`;
 }
 
 function renderHistory(stats) {
   const sessions = getGroupedSessions();
   const pbs = getPersonalBestsByExercise();
-
   return `
     <div class="page-header">
       <div class="page-title">History</div>
-      ${stats.personalBest ? `
-        <div class="page-subtitle">
-          Top lift: ${escapeHtml(stats.personalBest.exercise_name)} ${stats.personalBest.weight_kg} kg
-        </div>
-      ` : ''}
+      ${stats.personalBest ? `<div class="page-subtitle">Top lift: ${escapeHtml(stats.personalBest.exercise_name)} ${stats.personalBest.weight_kg} kg</div>` : ''}
     </div>
-
     <div class="history-actions">
       <button class="ghost-btn" data-action="export-json">Download backup</button>
       <button class="ghost-btn" data-action="import-json">Import backup</button>
     </div>
-
     <div class="storage-bar">
       <span class="storage-dot ${state.storageReady ? 'green' : 'orange'}"></span>
       ${state.loading ? 'Loading…' : state.storageReady ? 'IndexedDB active' : 'Fallback storage'}
     </div>
-
     ${state.undoEntry ? `
       <div style="padding: 0 1.1rem 0.75rem;">
-        <div class="undo-toast">
-          <span>Entry deleted</span>
-          <button class="undo-btn" data-action="undo-delete">Undo</button>
-        </div>
-      </div>
-    ` : ''}
-
+        <div class="undo-toast"><span>Entry deleted</span><button class="undo-btn" data-action="undo-delete">Undo</button></div>
+      </div>` : ''}
     ${sessions.length === 0 ? `
       <div class="empty-state">
         <div class="empty-icon">🏋️</div>
         <div class="empty-title">No workouts yet</div>
-        <div class="empty-text">Head to the Log tab to record your first set. Your data stays on this device.</div>
-      </div>
-    ` : `
+        <div class="empty-text">Head to the Log tab to record your first set.</div>
+      </div>` : `
       <div class="history-stack">
         ${sessions.map((session) => `
           <div class="session-group">
             <div class="session-head">
               <span class="session-date-label">${escapeHtml(formatSessionDate(session.date))}</span>
-              ${session.totalVolume > 0
-                ? `<span class="session-volume-label">${Math.round(session.totalVolume).toLocaleString()} kg volume</span>`
-                : ''}
+              ${session.totalVolume > 0 ? `<span class="session-volume-label">${Math.round(session.totalVolume).toLocaleString()} kg volume</span>` : ''}
             </div>
             <div class="session-entries">
               ${session.entries.map((entry) => {
@@ -999,76 +1103,57 @@ function renderHistory(stats) {
                 return `
                   <div class="hist-row">
                     <div class="hist-left">
-                      <div class="hist-name">${escapeHtml(entry.exercise_name)}</div>
-                      <div class="hist-stats">
-                        ${entry.weight_kg ?? '–'} kg × ${entry.reps ?? '–'} reps × ${entry.set_count} sets
-                      </div>
+                      <button class="hist-name-btn" data-action="show-progress" data-name="${escapeHtml(entry.exercise_name)}">${escapeHtml(entry.exercise_name)}</button>
+                      <div class="hist-stats">${entry.weight_kg ?? '–'} kg × ${entry.reps ?? '–'} reps × ${entry.set_count} sets</div>
                       ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
                     </div>
                     <div class="hist-right">
                       ${isPB ? `<span class="pr-badge">PR</span>` : ''}
-                      <button class="icon-btn repeat" data-action="quick-log" data-id="${escapeHtml(entry.id)}"
-                              title="Log this set again">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="1 4 1 10 7 10"/>
-                          <path d="M3.51 15a9 9 0 1 0 .49-3.52"/>
-                        </svg>
+                      <button class="icon-btn edit" data-action="edit-log" data-id="${escapeHtml(entry.id)}" title="Edit">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                       </button>
-                      <button class="icon-btn delete" data-action="delete-log" data-id="${escapeHtml(entry.id)}"
-                              title="Delete">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                          <polyline points="3 6 5 6 21 6"/>
-                          <path d="M19 6l-1 14H6L5 6"/>
-                          <path d="M10 11v6M14 11v6"/>
-                          <path d="M9 6V4h6v2"/>
-                        </svg>
+                      <button class="icon-btn repeat" data-action="quick-log" data-id="${escapeHtml(entry.id)}" title="Log again">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.52"/></svg>
+                      </button>
+                      <button class="icon-btn delete" data-action="delete-log" data-id="${escapeHtml(entry.id)}" title="Delete">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                       </button>
                     </div>
-                  </div>
-                `;
+                  </div>`;
               }).join('')}
             </div>
-          </div>
-        `).join('')}
-      </div>
-    `}
-  `;
+          </div>`).join('')}
+      </div>`}`;
 }
 
 function renderPicker() {
   const results = getFilteredCatalog();
+  const title = state.pickerMode === 'plan' && state.pickerTargetDay !== null
+    ? `Add to Day ${state.plan[state.pickerTargetDay]?.dayNumber ?? ''}`
+    : 'Choose Exercise';
   return `
     <div class="overlay" ${state.pickerOpen ? '' : 'hidden'}>
       <div class="picker-sheet">
         <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
         <div class="sheet-header">
-          <span class="sheet-title">Choose Exercise</span>
+          <span class="sheet-title">${escapeHtml(title)}</span>
           <button class="sheet-close" data-action="close-picker">✕</button>
         </div>
-        <input class="sheet-search" id="pickerSearch" data-field="search"
-               value="${escapeHtml(state.form.search)}" placeholder="Search…" />
+        <input class="sheet-search" id="pickerSearch" data-field="search" value="${escapeHtml(state.form.search)}" placeholder="Search…" />
         <div class="sheet-list">
           ${results.map((item) => `
             <button class="sheet-item" data-action="pick-exercise" data-name="${escapeHtml(item.name)}">
-              <div>
-                <span class="sheet-item-name">${escapeHtml(item.name)}</span>
-                <span class="sheet-item-meta">${escapeHtml(item.equipment)}</span>
-              </div>
+              <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
               <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
-            </button>
-          `).join('')}
+            </button>`).join('')}
         </div>
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 function render() {
   const stats = getStats();
   const comparison = getExerciseComparison();
-
   let tabContent = '';
   if (state.loading) {
     tabContent = '<div class="loading-state">Loading your workouts…</div>';
@@ -1079,9 +1164,7 @@ function render() {
   } else if (state.activeTab === TAB.history) {
     tabContent = renderHistory(stats);
   }
-
-  app.innerHTML = tabContent + renderPicker();
-
+  app.innerHTML = tabContent + renderPicker() + renderProgressModal();
   updateBottomNav();
   updateTimerBar();
 }
@@ -1091,6 +1174,22 @@ function render() {
 document.addEventListener('input', (event) => {
   const target = event.target;
   if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+
+  if (target.dataset.planDay !== undefined) {
+    const dayIndex = Number(target.dataset.planDay);
+    const field = target.dataset.planField;
+    if (target.dataset.planEx !== undefined) {
+      const exIndex = Number(target.dataset.planEx);
+      const numFields = ['sets', 'repMin', 'repMax'];
+      state.plan[dayIndex].exercises[exIndex][field] = numFields.includes(field)
+        ? Math.max(1, Number(target.value) || 1)
+        : target.value;
+    } else {
+      state.plan[dayIndex][field] = target.value;
+    }
+    return;
+  }
+
   const field = target.dataset.field;
   if (!field) return;
   state.form[field] = target.value;
@@ -1100,13 +1199,9 @@ document.addEventListener('input', (event) => {
     if (list) {
       list.innerHTML = getFilteredCatalog().map((item) => `
         <button class="sheet-item" data-action="pick-exercise" data-name="${escapeHtml(item.name)}">
-          <div>
-            <span class="sheet-item-name">${escapeHtml(item.name)}</span>
-            <span class="sheet-item-meta">${escapeHtml(item.equipment)}</span>
-          </div>
+          <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
           <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
-        </button>
-      `).join('');
+        </button>`).join('');
     }
   }
 });
@@ -1116,92 +1211,61 @@ document.addEventListener('click', (event) => {
   if (!target) return;
   const action = target.dataset.action;
 
-  if (action === 'switch-tab') {
-    state.activeTab = target.dataset.tab;
-    render();
-    return;
-  }
+  if (action === 'switch-tab') { state.activeTab = target.dataset.tab; render(); return; }
   if (action === 'open-picker') {
-    state.pickerOpen = true;
-    render();
-    document.getElementById('pickerSearch')?.focus();
-    return;
+    state.pickerMode = 'log'; state.pickerTargetDay = null; state.pickerOpen = true;
+    render(); document.getElementById('pickerSearch')?.focus(); return;
+  }
+  if (action === 'open-plan-picker') {
+    state.pickerMode = 'plan'; state.pickerTargetDay = Number(target.dataset.dayIndex); state.pickerOpen = true;
+    render(); document.getElementById('pickerSearch')?.focus(); return;
   }
   if (action === 'close-picker') {
-    state.pickerOpen = false;
-    state.form.search = '';
-    render();
-    return;
+    state.pickerOpen = false; state.pickerMode = 'log'; state.pickerTargetDay = null; state.form.search = '';
+    render(); return;
   }
   if (action === 'pick-exercise' || action === 'pick-suggestion') {
-    state.form.exerciseName = target.dataset.name || '';
-    state.pickerOpen = false;
-    state.form.search = '';
-    render();
+    const name = target.dataset.name || '';
+    if (state.pickerMode === 'plan' && state.pickerTargetDay !== null) {
+      addExerciseToPlanDay(state.pickerTargetDay, name);
+    } else {
+      state.form.exerciseName = name; state.pickerOpen = false; state.form.search = ''; render();
+    }
     return;
   }
   if (action === 'start-day') {
     const dayNumber = Number(target.dataset.day);
-    const day = DAY_PLAN.find((d) => d.dayNumber === dayNumber);
-    if (day?.exercises.length > 0) {
-      state.form.exerciseName = day.exercises[0].name;
-      state.activeTab = TAB.log;
-      render();
-    }
+    const day = state.plan.find(d => d.dayNumber === dayNumber);
+    if (day?.exercises.length > 0) { state.form.exerciseName = day.exercises[0].name; state.activeTab = TAB.log; render(); }
     return;
   }
-  if (action === 'save-log') {
-    addWorkoutLog();
-    return;
-  }
-  if (action === 'quick-log') {
-    quickLogEntry(target.dataset.id);
-    return;
-  }
-  if (action === 'delete-log') {
-    deleteLog(target.dataset.id);
-    return;
-  }
-  if (action === 'undo-delete') {
-    undoDelete();
-    return;
-  }
-  if (action === 'toggle-import') {
-    state.importOpen = !state.importOpen;
-    render();
-    return;
-  }
-  if (action === 'import-notes') {
-    importFromNotes();
-    return;
-  }
-  if (action === 'export-json') {
-    exportLogsAsJson();
-    return;
-  }
-  if (action === 'import-json') {
-    importLogsFromJson();
-    return;
-  }
-  if (action === 'skip-timer') {
-    stopRestTimer();
-    return;
-  }
-  if (action === 'install-app') {
-    maybeInstallApp();
-  }
+  if (action === 'start-plan-edit') { state.planEditMode = true; render(); return; }
+  if (action === 'finish-plan-edit') { finishPlanEdit(); return; }
+  if (action === 'add-day') { addDayToPlan(); return; }
+  if (action === 'remove-day') { removeDayFromPlan(Number(target.dataset.dayIndex)); return; }
+  if (action === 'remove-plan-ex') { removeExerciseFromDay(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
+  if (action === 'save-log') { addWorkoutLog(); return; }
+  if (action === 'cancel-edit') { cancelEditLog(); return; }
+  if (action === 'edit-log') { startEditLog(target.dataset.id); return; }
+  if (action === 'quick-log') { quickLogEntry(target.dataset.id); return; }
+  if (action === 'delete-log') { deleteLog(target.dataset.id); return; }
+  if (action === 'undo-delete') { undoDelete(); return; }
+  if (action === 'toggle-import') { state.importOpen = !state.importOpen; render(); return; }
+  if (action === 'import-notes') { importFromNotes(); return; }
+  if (action === 'export-json') { exportLogsAsJson(); return; }
+  if (action === 'import-json') { importLogsFromJson(); return; }
+  if (action === 'skip-timer') { stopRestTimer(); return; }
+  if (action === 'install-app') { maybeInstallApp(); return; }
+  if (action === 'show-progress') { state.progressExercise = target.dataset.name || null; render(); return; }
+  if (action === 'close-progress') { state.progressExercise = null; render(); return; }
 });
 
 window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  state.installEvent = event;
-  render();
+  event.preventDefault(); state.installEvent = event; render();
 });
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }
 
 render();
