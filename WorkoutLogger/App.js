@@ -453,8 +453,8 @@ export default function App() {
       Alert.alert('Invalid weight', 'Weight must be between 0 and 1000 kg.');
       return;
     }
-    if (parsedReps !== null && (parsedReps < 1 || parsedReps > 999)) {
-      Alert.alert('Invalid reps', 'Reps must be between 1 and 999.');
+    if (parsedReps !== null && (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 999)) {
+      Alert.alert('Invalid reps', 'Reps must be a whole number between 1 and 999.');
       return;
     }
     if (!Number.isInteger(parsedSets) || parsedSets < 1 || parsedSets > 20) {
@@ -527,11 +527,15 @@ export default function App() {
     const setsMatch = segment.match(/(\d+)\s*sets?/i);
     const dateMatch = segment.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
 
-    const weight = weightMatch ? Number(weightMatch[1]) : null;
-    const repsValue = repsMatch ? Number(repsMatch[1]) : null;
-    const setsValue = setsMatch ? Number(setsMatch[1]) : 1;
+    let weight = weightMatch ? Number(weightMatch[1]) : null;
+    let repsValue = repsMatch ? Number(repsMatch[1]) : null;
+    let setsValue = setsMatch ? Number(setsMatch[1]) : 1;
 
-    if (!weight && !repsValue) {
+    if (weight !== null && (Number.isNaN(weight) || weight < 0 || weight > 1000)) weight = null;
+    if (repsValue !== null && (!Number.isInteger(repsValue) || repsValue < 1 || repsValue > 999)) repsValue = null;
+    if (!Number.isInteger(setsValue) || setsValue < 1 || setsValue > 20) setsValue = 1;
+
+    if (weight === null && repsValue === null) {
       return null;
     }
 
@@ -540,7 +544,7 @@ export default function App() {
       weightKg: weight,
       reps: repsValue,
       setCount: setsValue,
-      note: segment.trim(),
+      note: segment.trim().slice(0, 500),
       loggedAt: parseDateString(dateMatch ? dateMatch[1] : ''),
     };
   };
@@ -589,23 +593,25 @@ export default function App() {
     }
 
     let skipped = 0;
-    for (const item of entries) {
-      const matchedExercise = findCatalogMatch(item.exerciseName);
-      if (!matchedExercise) {
-        skipped += 1;
-        continue;
-      }
+    await db.withTransactionAsync(async () => {
+      for (const item of entries) {
+        const matchedExercise = findCatalogMatch(item.exerciseName);
+        if (!matchedExercise) {
+          skipped += 1;
+          continue;
+        }
 
-      await db.runAsync(
-        'INSERT INTO workout_logs (exercise_name, weight_kg, reps, set_count, note, logged_at) VALUES (?, ?, ?, ?, ?, ?)',
-        matchedExercise.name,
-        item.weightKg,
-        item.reps,
-        item.setCount,
-        item.note,
-        item.loggedAt
-      );
-    }
+        await db.runAsync(
+          'INSERT INTO workout_logs (exercise_name, weight_kg, reps, set_count, note, logged_at) VALUES (?, ?, ?, ?, ?, ?)',
+          matchedExercise.name,
+          item.weightKg,
+          item.reps,
+          item.setCount,
+          item.note,
+          item.loggedAt
+        );
+      }
+    });
 
     await loadLogs(db);
     setBulkImportText('');
@@ -642,20 +648,34 @@ export default function App() {
   const exportData = async () => {
     if (!db) return;
 
-    const rows = await db.getAllAsync(
-      'SELECT exercise_name, weight_kg, reps, set_count, note, logged_at FROM workout_logs ORDER BY logged_at ASC'
-    );
+    try {
+      const rows = await db.getAllAsync(
+        'SELECT exercise_name, weight_kg, reps, set_count, note, logged_at FROM workout_logs ORDER BY logged_at ASC'
+      );
 
-    const payload = JSON.stringify({ schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: new Date().toISOString(), logs: rows }, null, 2);
-    const path = FileSystem.documentDirectory + 'gym-backup.json';
+      if (rows.length === 0) {
+        Alert.alert('Nothing to export', 'Log a workout first, then come back to back up your data.');
+        return;
+      }
 
-    await FileSystem.writeAsStringAsync(path, payload, { encoding: FileSystem.EncodingType.UTF8 });
+      const payload = JSON.stringify(
+        { schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: new Date().toISOString(), logs: rows },
+        null,
+        2
+      );
+      const path = FileSystem.documentDirectory + 'gym-backup.json';
 
-    const canShare = await Sharing.isAvailableAsync();
-    if (canShare) {
-      await Sharing.shareAsync(path, { mimeType: 'application/json', dialogTitle: 'Save your gym backup' });
-    } else {
-      Alert.alert('Exported', `Backup saved to:\n${path}`);
+      await FileSystem.writeAsStringAsync(path, payload, { encoding: FileSystem.EncodingType.UTF8 });
+
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(path, { mimeType: 'application/json', dialogTitle: 'Save your gym backup' });
+      } else {
+        Alert.alert('Exported', `Backup saved to:\n${path}`);
+      }
+    } catch (err) {
+      if (__DEV__) console.error('Export failed', err);
+      Alert.alert('Export failed', 'Could not write the backup file. Free up some storage and try again.');
     }
   };
 
@@ -702,26 +722,33 @@ export default function App() {
           text: 'Import',
           onPress: async () => {
             let inserted = 0;
-            for (const row of valid) {
-              const existing = await db.getFirstAsync(
-                'SELECT id FROM workout_logs WHERE exercise_name = ? AND logged_at = ?',
-                row.exercise_name,
-                row.logged_at
-              );
-              if (existing) continue;
-              await db.runAsync(
-                'INSERT INTO workout_logs (exercise_name, weight_kg, reps, set_count, note, logged_at) VALUES (?, ?, ?, ?, ?, ?)',
-                row.exercise_name,
-                row.weight_kg ?? null,
-                row.reps ?? null,
-                row.set_count,
-                typeof row.note === 'string' ? row.note.slice(0, 500) : null,
-                row.logged_at
-              );
-              inserted += 1;
+            try {
+              await db.withTransactionAsync(async () => {
+                for (const row of valid) {
+                  const existing = await db.getFirstAsync(
+                    'SELECT id FROM workout_logs WHERE exercise_name = ? AND logged_at = ?',
+                    row.exercise_name,
+                    row.logged_at
+                  );
+                  if (existing) continue;
+                  await db.runAsync(
+                    'INSERT INTO workout_logs (exercise_name, weight_kg, reps, set_count, note, logged_at) VALUES (?, ?, ?, ?, ?, ?)',
+                    row.exercise_name,
+                    row.weight_kg ?? null,
+                    row.reps ?? null,
+                    row.set_count,
+                    typeof row.note === 'string' ? row.note.slice(0, 500) : null,
+                    row.logged_at
+                  );
+                  inserted += 1;
+                }
+              });
+              await loadLogs(db);
+              Alert.alert('Import complete', `Added ${inserted} entries (${valid.length - inserted} already existed).`);
+            } catch (err) {
+              if (__DEV__) console.error('Import failed', err);
+              Alert.alert('Import failed', 'An error occurred during import. Your existing data was not changed.');
             }
-            await loadLogs(db);
-            Alert.alert('Import complete', `Added ${inserted} entries (${valid.length - inserted} already existed).`);
           },
         },
       ]

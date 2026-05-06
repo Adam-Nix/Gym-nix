@@ -205,11 +205,15 @@ function parseSegmentEntry(exercise, segment) {
   const repsMatch = segment.match(/(\d+)\s*reps?/i);
   const setsMatch = segment.match(/(\d+)\s*sets?/i);
 
-  const weight = weightMatch ? Number(weightMatch[1]) : null;
-  const repsValue = repsMatch ? Number(repsMatch[1]) : null;
-  const setsValue = setsMatch ? Number(setsMatch[1]) : 1;
+  let weight = weightMatch ? Number(weightMatch[1]) : null;
+  let repsValue = repsMatch ? Number(repsMatch[1]) : null;
+  let setsValue = setsMatch ? Number(setsMatch[1]) : 1;
 
-  if (!weight && !repsValue) return null;
+  if (weight !== null && (Number.isNaN(weight) || weight < 0 || weight > 1000)) weight = null;
+  if (repsValue !== null && (!Number.isInteger(repsValue) || repsValue < 1 || repsValue > 999)) repsValue = null;
+  if (!Number.isInteger(setsValue) || setsValue < 1 || setsValue > 20) setsValue = 1;
+
+  if (weight === null && repsValue === null) return null;
   return { exerciseName: exercise, weightKg: weight, reps: repsValue, setCount: setsValue };
 }
 
@@ -220,6 +224,23 @@ assert('only weight "35kg" → parsed (reps null)', parseSegmentEntry('Bench Pre
 assert('only reps "8 reps" → parsed (weight null)', parseSegmentEntry('Bench Press', '8 reps') !== null);
 assert('nested parens "((35kg))" → weight extracted', parseSegmentEntry('Bench', '(35kg)') !== null);
 assert('unicode chars "35кг" → null (different script)', parseSegmentEntry('Bench', '35кг') === null);
+{
+  const r = parseSegmentEntry('Bench', '9999kg 5 reps');
+  assert('overweight "9999kg 5 reps" → weight stripped, reps kept', r !== null && r.weightKg === null && r.reps === 5);
+}
+{
+  const r = parseSegmentEntry('Bench', '35kg 5000 reps');
+  assert('overreps "35kg 5000 reps" → reps stripped, weight kept', r !== null && r.weightKg === 35 && r.reps === null);
+}
+assert('overweight + overreps → null (no valid data)', parseSegmentEntry('Bench', '9999kg 5000 reps') === null);
+{
+  const r = parseSegmentEntry('Bench', '35kg 5 reps 99 sets');
+  assert('oversets "35kg 5 reps 99 sets" → sets clamped to 1', r !== null && r.setCount === 1);
+}
+{
+  const r = parseSegmentEntry('Bench', '35kg 5 reps 4 sets');
+  assert('valid "35kg 5 reps 4 sets" → all preserved', r.weightKg === 35 && r.reps === 5 && r.setCount === 4);
+}
 
 // ---------------------------------------------------------------------------
 // Summary
