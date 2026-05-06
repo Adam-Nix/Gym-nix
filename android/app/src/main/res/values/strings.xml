@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Workout Logger</string>
-    <string name="title_activity_main">Workout Logger</string>
+    <string name="app_name">RepSwitch</string>
+    <string name="title_activity_main">RepSwitch</string>
     <string name="package_name">com.gymnix.workoutlogger</string>
     <string name="custom_url_scheme">com.gymnix.workoutlogger</string>
 </resources>
