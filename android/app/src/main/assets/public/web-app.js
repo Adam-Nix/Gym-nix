@@ -600,20 +600,6 @@ function importFromNotes() {
   alert(`Imported ${normalizedEntries.length} entries. Skipped ${skipped} unmatched.`);
 }
 
-function mergeSimilarExerciseNames() {
-  let updated = 0;
-  let unmatched = 0;
-  state.logs = state.logs.map((item) => {
-    const matchedExercise = findCatalogMatch(item.exercise_name);
-    if (!matchedExercise) { unmatched++; return item; }
-    if (matchedExercise.name !== item.exercise_name) { updated++; return { ...item, exercise_name: matchedExercise.name }; }
-    return item;
-  });
-  saveLogs().catch((err) => console.error('Failed to persist merge', err));
-  render();
-  alert(`Updated ${updated} log names. ${unmatched} still unmatched.`);
-}
-
 function exportLogsAsJson() {
   if (state.logs.length === 0) {
     showError('No workouts to export yet.');
@@ -973,7 +959,6 @@ function renderHistory(stats) {
     </div>
 
     <div class="history-actions">
-      <button class="ghost-btn" data-action="merge-names">Merge names</button>
       <button class="ghost-btn" data-action="export-json">Download backup</button>
       <button class="ghost-btn" data-action="import-json">Import backup</button>
     </div>
@@ -1188,10 +1173,6 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'import-notes') {
     importFromNotes();
-    return;
-  }
-  if (action === 'merge-names') {
-    mergeSimilarExerciseNames();
     return;
   }
   if (action === 'export-json') {
