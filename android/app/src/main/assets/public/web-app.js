@@ -208,7 +208,7 @@ function buildCatalog() {
 }
 
 function getCatalogCategory(name) {
-  return catalog.find(c => c.name === name)?.category ?? 'Small';
+  return catalog.find(c => c.name === name)?.category ?? 'Big';
 }
 
 // ===== STORAGE =====
