@@ -269,6 +269,12 @@ async function overwriteLogsInDb(logs) {
 }
 
 async function getPlanFromDb() {
+  if (!state.storageReady) {
+    try {
+      const raw = localStorage.getItem('workout-logger-plan-v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(PLAN_STORE, 'readonly');
@@ -281,6 +287,10 @@ async function getPlanFromDb() {
 }
 
 async function savePlanToDb(days) {
+  if (!state.storageReady) {
+    localStorage.setItem('workout-logger-plan-v1', JSON.stringify(days));
+    return;
+  }
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(PLAN_STORE, 'readwrite');
@@ -301,13 +311,18 @@ async function initializeStorage() {
       state.logs = legacyLogs;
       if (legacyLogs.length > 0) await overwriteLogsInDb(legacyLogs);
     }
-    const savedPlan = await getPlanFromDb();
-    if (savedPlan) state.plan = savedPlan;
     state.storageReady = true;
   } catch (error) {
     console.error('IndexedDB init failed', error);
     state.logs = readLegacyLogs();
     state.storageReady = false;
+  }
+
+  try {
+    const savedPlan = await getPlanFromDb();
+    if (savedPlan) state.plan = savedPlan;
+  } catch (error) {
+    console.error('Failed to load plan', error);
   } finally {
     state.loading = false;
     render();
@@ -324,6 +339,15 @@ async function saveLogs() {
 }
 
 // ===== HELPERS =====
+
+function generateId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
+    (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)
+  );
+}
 
 function normalizeExerciseName(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -378,7 +402,7 @@ function parseSegmentEntry(exercise, segment) {
   if (!Number.isInteger(setsValue) || setsValue < 1 || setsValue > 20) setsValue = 1;
   if (weight === null && repsValue === null) return null;
   return {
-    id: crypto.randomUUID(),
+    id: generateId(),
     exercise_name: exercise,
     weight_kg: weight,
     reps: repsValue,
@@ -536,8 +560,12 @@ function resetLogForm(keepExercise = true) {
 }
 
 function addWorkoutLog() {
-  const matchedExercise = findCatalogMatch(state.form.exerciseName);
-  if (!matchedExercise) { showError('Select an exercise from the list first.'); return; }
+  const name = state.form.exerciseName.trim();
+  if (!name) { showError('Enter or select an exercise name.'); return; }
+
+  const matchedExercise = findCatalogMatch(name);
+  const exerciseName = matchedExercise ? matchedExercise.name : name;
+  const category = matchedExercise ? matchedExercise.category : 'Small';
 
   const parsedWeight = state.form.weightKg.trim() ? Number(state.form.weightKg) : null;
   const parsedReps = state.form.reps.trim() ? Number(state.form.reps) : null;
@@ -559,7 +587,7 @@ function addWorkoutLog() {
   if (state.editingLogId) {
     state.logs = state.logs.map(l => {
       if (l.id !== state.editingLogId) return l;
-      return { ...l, exercise_name: matchedExercise.name, weight_kg: parsedWeight, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null };
+      return { ...l, exercise_name: exerciseName, weight_kg: parsedWeight, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null };
     });
     state.editingLogId = null;
     saveLogs().catch(err => console.error('Failed to save edit', err));
@@ -569,10 +597,10 @@ function addWorkoutLog() {
     return;
   }
 
-  const isPR = isNewPersonalBest(matchedExercise.name, parsedWeight);
+  const isPR = isNewPersonalBest(exerciseName, parsedWeight);
   state.logs.unshift({
-    id: crypto.randomUUID(),
-    exercise_name: matchedExercise.name,
+    id: generateId(),
+    exercise_name: exerciseName,
     weight_kg: parsedWeight,
     reps: parsedReps,
     set_count: parsedSets,
@@ -581,8 +609,8 @@ function addWorkoutLog() {
     pr: isPR,
   });
   saveLogs().catch((err) => console.error('Failed to persist workout log', err));
-  startRestTimer(matchedExercise.category === 'Big');
-  state.form.exerciseName = matchedExercise.name;
+  startRestTimer(category === 'Big');
+  state.form.exerciseName = exerciseName;
   resetLogForm(true);
   state.activeTab = TAB.history;
   render();
@@ -1236,7 +1264,14 @@ document.addEventListener('click', (event) => {
   if (action === 'start-day') {
     const dayNumber = Number(target.dataset.day);
     const day = state.plan.find(d => d.dayNumber === dayNumber);
-    if (day?.exercises.length > 0) { state.form.exerciseName = day.exercises[0].name; state.activeTab = TAB.log; render(); }
+    if (day?.exercises.length > 0) {
+      const ex = day.exercises[0];
+      state.form.exerciseName = ex.name;
+      state.form.reps = String(ex.repMax || '');
+      state.form.setCount = String(ex.sets || '1');
+      state.activeTab = TAB.log;
+      render();
+    }
     return;
   }
   if (action === 'start-plan-edit') { state.planEditMode = true; render(); return; }
