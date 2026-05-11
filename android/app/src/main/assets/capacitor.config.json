@@ -1,6 +1,6 @@
 {
 	"appId": "com.gymnix.workoutlogger",
-	"appName": "RepSwitch",
+	"appName": "Just Lift",
 	"webDir": "WorkoutLogger",
 	"android": {
 		"allowMixedContent": false,

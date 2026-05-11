@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
+    "test": "node scripts/tests.js",
     "sync": "npx cap sync android",
     "open": "npx cap open android",
     "build:apk": "cd android && gradlew assembleDebug"

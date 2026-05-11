@@ -4,15 +4,21 @@ const MASTER_EXERCISES = [
   ['Incline Bench Press', 'Big', 'Barbell'],
   ['Decline Bench Press', 'Big', 'Barbell'],
   ['Close Grip Bench Press', 'Big', 'Barbell'],
+  ['Floor Press', 'Big', 'Barbell'],
   ['Smith Machine Bench Press', 'Big', 'Machine'],
+  ['Machine Chest Press', 'Big', 'Machine'],
   ['Incline Dumbbell Press', 'Big', 'Dumbbell'],
   ['Flat Dumbbell Press', 'Big', 'Dumbbell'],
   ['Decline Dumbbell Press', 'Big', 'Dumbbell'],
+  ['Dumbbell Pullover', 'Small', 'Dumbbell'],
   ['Chest Fly Machine', 'Small', 'Machine'],
   ['Pec Deck', 'Small', 'Machine'],
   ['Cable Fly', 'Small', 'Cable'],
+  ['High Cable Fly', 'Small', 'Cable'],
+  ['Low Cable Fly', 'Small', 'Cable'],
   ['Incline Cable Fly', 'Small', 'Cable'],
   ['Decline Cable Fly', 'Small', 'Cable'],
+  ['Svend Press', 'Small', 'Other'],
   ['Push Up', 'Big', 'Bodyweight'],
   ['Chest Dips', 'Big', 'Bodyweight'],
   // Shoulders
@@ -21,11 +27,17 @@ const MASTER_EXERCISES = [
   ['Barbell Overhead Press', 'Big', 'Barbell'],
   ['Arnold Press', 'Big', 'Dumbbell'],
   ['Behind The Neck Press', 'Big', 'Barbell'],
+  ['Landmine Press', 'Big', 'Barbell'],
   ['Smith Machine Shoulder Press', 'Big', 'Machine'],
   ['Lateral Raises', 'Small', 'Dumbbell'],
   ['Cable Lateral Raise', 'Small', 'Cable'],
+  ['Machine Lateral Raise', 'Small', 'Machine'],
   ['Front Raise', 'Small', 'Dumbbell'],
+  ['Plate Front Raise', 'Small', 'Other'],
   ['Rear Delt Fly', 'Small', 'Dumbbell'],
+  ['Bent Over Lateral Raise', 'Small', 'Dumbbell'],
+  ['Cable Rear Delt Fly', 'Small', 'Cable'],
+  ['Machine Rear Delt Fly', 'Small', 'Machine'],
   ['Face Pull', 'Small', 'Cable'],
   ['Upright Row', 'Small', 'Barbell'],
   ['Shrugs', 'Small', 'Barbell'],
@@ -36,12 +48,17 @@ const MASTER_EXERCISES = [
   ['Overhead Tricep Extension', 'Small', 'Dumbbell'],
   ['Cable Overhead Tricep Extension', 'Small', 'Cable'],
   ['Skull Crushers', 'Small', 'Barbell'],
+  ['EZ Bar Skull Crusher', 'Small', 'Barbell'],
+  ['JM Press', 'Small', 'Barbell'],
+  ['Dumbbell Kickback', 'Small', 'Dumbbell'],
+  ['Machine Tricep Extension', 'Small', 'Machine'],
   ['Diamond Push Up', 'Small', 'Bodyweight'],
   ['Tricep Dips', 'Small', 'Bodyweight'],
   // Back
   ['Lat Pulldown', 'Big', 'Cable'],
   ['Wide Grip Lat Pulldown', 'Big', 'Cable'],
   ['Close Grip Lat Pulldown', 'Big', 'Cable'],
+  ['Kneeling Pulldown', 'Big', 'Cable'],
   ['Straight Arm Pulldown', 'Small', 'Cable'],
   ['Seated Row', 'Big', 'Machine'],
   ['Cable Row', 'Big', 'Cable'],
@@ -50,14 +67,19 @@ const MASTER_EXERCISES = [
   ['Single Arm Dumbbell Row', 'Big', 'Dumbbell'],
   ['Incline Dumbbell Row', 'Big', 'Dumbbell'],
   ['Chest Supported Row', 'Big', 'Machine'],
+  ['Chest Supported Dumbbell Row', 'Big', 'Dumbbell'],
   ['T Bar Row', 'Big', 'Machine'],
   ['Meadows Row', 'Big', 'Barbell'],
+  ['Inverted Row', 'Big', 'Bodyweight'],
   ['Pull Up', 'Big', 'Bodyweight'],
   ['Chin Up', 'Big', 'Bodyweight'],
   ['Rack Pull', 'Big', 'Barbell'],
+  ['Barbell Shrug', 'Small', 'Barbell'],
+  ['Dumbbell Shrug', 'Small', 'Dumbbell'],
   // Biceps
   ['Bicep Curls', 'Small', 'Dumbbell'],
   ['Hammer Curls', 'Small', 'Dumbbell'],
+  ['Cross Body Hammer Curl', 'Small', 'Dumbbell'],
   ['Concentration Curl', 'Small', 'Dumbbell'],
   ['Incline Dumbbell Curl', 'Small', 'Dumbbell'],
   ['Spider Curl', 'Small', 'Dumbbell'],
@@ -67,30 +89,39 @@ const MASTER_EXERCISES = [
   ['Barbell Curl', 'Small', 'Barbell'],
   ['Reverse Curl', 'Small', 'Barbell'],
   ['Cable Curl', 'Small', 'Cable'],
+  ['Machine Curl', 'Small', 'Machine'],
   // Legs
   ['Squats', 'Big', 'Barbell'],
   ['Front Squat', 'Big', 'Barbell'],
   ['Box Squat', 'Big', 'Barbell'],
+  ['Pause Squat', 'Big', 'Barbell'],
+  ['Zercher Squat', 'Big', 'Barbell'],
   ['Sumo Squat', 'Big', 'Barbell'],
+  ['Goblet Squat', 'Big', 'Dumbbell'],
   ['Smith Machine Squat', 'Big', 'Machine'],
   ['Hack Squat', 'Big', 'Machine'],
   ['Leg Press', 'Big', 'Machine'],
   ['Single Leg Press', 'Big', 'Machine'],
-  ['Goblet Squat', 'Big', 'Dumbbell'],
   ['Bulgarian Split Squat', 'Big', 'Dumbbell'],
   ['Walking Lunges', 'Big', 'Dumbbell'],
   ['Reverse Lunge', 'Big', 'Dumbbell'],
   ['Step Up', 'Big', 'Dumbbell'],
+  ['Good Morning', 'Big', 'Barbell'],
   ['Romanian Deadlift', 'Big', 'Barbell'],
   ['Stiff Leg Deadlift', 'Big', 'Barbell'],
-  ['Nordic Curl', 'Small', 'Bodyweight'],
-  ['Hamstring Curl', 'Small', 'Machine'],
-  ['Leg Extension', 'Small', 'Machine'],
   ['Hip Thrust', 'Big', 'Barbell'],
   ['Glute Bridge', 'Big', 'Barbell'],
+  ['Nordic Curl', 'Small', 'Bodyweight'],
+  ['Sissy Squat', 'Small', 'Bodyweight'],
+  ['Hamstring Curl', 'Small', 'Machine'],
+  ['Lying Leg Curl', 'Small', 'Machine'],
+  ['Leg Extension', 'Small', 'Machine'],
+  ['Leg Adductor Machine', 'Small', 'Machine'],
+  ['Leg Abductor Machine', 'Small', 'Machine'],
   ['Calf Raises', 'Small', 'Machine'],
   ['Seated Calf Raise', 'Small', 'Machine'],
   ['Standing Calf Raise', 'Small', 'Machine'],
+  ['Donkey Calf Raise', 'Small', 'Machine'],
   ['Leg Press Calf Raise', 'Small', 'Machine'],
   // Deadlifts
   ['Deadlift', 'Big', 'Barbell'],
@@ -102,57 +133,41 @@ const MASTER_EXERCISES = [
   ['Crunch', 'Small', 'Bodyweight'],
   ['Decline Crunch', 'Small', 'Bodyweight'],
   ['Bicycle Crunch', 'Small', 'Bodyweight'],
+  ['Oblique Crunch', 'Small', 'Bodyweight'],
+  ['Tuck Crunch', 'Small', 'Bodyweight'],
+  ['Reverse Crunch', 'Small', 'Bodyweight'],
   ['Leg Raise', 'Small', 'Bodyweight'],
   ['Hanging Leg Raise', 'Small', 'Bodyweight'],
+  ['V Up', 'Small', 'Bodyweight'],
+  ['Flutter Kicks', 'Small', 'Bodyweight'],
+  ['Hollow Body Hold', 'Small', 'Bodyweight'],
+  ['Dragon Flag', 'Small', 'Bodyweight'],
+  ['L Sit', 'Small', 'Bodyweight'],
+  ['Bird Dog', 'Small', 'Bodyweight'],
+  ['Dead Bug', 'Small', 'Bodyweight'],
   ['Ab Wheel Rollout', 'Small', 'Other'],
   ['Russian Twist', 'Small', 'Bodyweight'],
+  ['Side Bend', 'Small', 'Dumbbell'],
+  ['Windshield Wiper', 'Small', 'Bodyweight'],
   ['Cable Crunch', 'Small', 'Cable'],
+  ['Cable Woodchop', 'Small', 'Cable'],
   ['Mountain Climber', 'Small', 'Bodyweight'],
-  ['Dead Bug', 'Small', 'Bodyweight'],
   ['Pallof Press', 'Small', 'Cable'],
-  // Full Body
+  // Full Body / Olympic
+  ['Clean And Press', 'Big', 'Barbell'],
+  ['Power Clean', 'Big', 'Barbell'],
+  ['Push Press', 'Big', 'Barbell'],
+  ['Push Jerk', 'Big', 'Barbell'],
   ['Kettlebell Swing', 'Big', 'Other'],
   ['Farmers Walk', 'Big', 'Other'],
   ['Battle Rope', 'Small', 'Other'],
-  ['Clean And Press', 'Big', 'Barbell'],
-  ['Power Clean', 'Big', 'Barbell'],
-];
-
-const DEFAULT_PLAN = [
-  {
-    dayNumber: 1,
-    title: 'Chest / Shoulders / Triceps',
-    exercises: [
-      { name: 'Bench Press', sets: 4, repMin: 6, repMax: 8, category: 'Big' },
-      { name: 'Incline Dumbbell Press', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Shoulder Press', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Lateral Raises', sets: 3, repMin: 12, repMax: 15, category: 'Small' },
-      { name: 'Tricep Rope Pushdown', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
-    ],
-  },
-  {
-    dayNumber: 2,
-    title: 'Back / Biceps',
-    exercises: [
-      { name: 'Lat Pulldown', sets: 4, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Seated Row', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Single Arm Dumbbell Row', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Bicep Curls', sets: 3, repMin: 8, repMax: 10, category: 'Small' },
-      { name: 'Hammer Curls', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
-    ],
-  },
-  {
-    dayNumber: 3,
-    title: 'Legs',
-    exercises: [
-      { name: 'Squats', sets: 4, repMin: 6, repMax: 8, category: 'Big' },
-      { name: 'Leg Press', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Romanian Deadlift', sets: 3, repMin: 8, repMax: 10, category: 'Big' },
-      { name: 'Hamstring Curl', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
-      { name: 'Leg Extension', sets: 3, repMin: 10, repMax: 12, category: 'Small' },
-      { name: 'Calf Raises', sets: 4, repMin: 12, repMax: 15, category: 'Small' },
-    ],
-  },
+  // Cardio
+  ['Elliptical', 'Small', 'Other'],
+  ['Jump Rope', 'Small', 'Other'],
+  ['Rowing Machine', 'Big', 'Other'],
+  ['Stair Climber', 'Small', 'Other'],
+  ['Stationary Bike', 'Small', 'Other'],
+  ['Treadmill Run', 'Small', 'Other'],
 ];
 
 const STORAGE_KEY = 'workout-logger-web-state-v1';
@@ -161,28 +176,36 @@ const DB_VERSION = 2;
 const LOG_STORE = 'logs';
 const PLAN_STORE = 'plan';
 const PLAN_KEY = 'user-plan';
-const TAB = { plan: 'plan', log: 'log', history: 'history' };
+const BODY_WEIGHT_KEY = 'just-lift-bodyweight-v1';
+const WELCOMED_KEY = 'just-lift-welcomed-v1';
+const CUSTOM_EXERCISES_KEY = 'just-lift-custom-exercises-v1';
+const TAB = { plan: 'plan', log: 'log', history: 'history', stats: 'stats' };
 
 const app = document.getElementById('app');
-const catalog = buildCatalog();
+let catalog = buildCatalog();
 
 const state = {
   activeTab: TAB.plan,
   logs: [],
-  plan: JSON.parse(JSON.stringify(DEFAULT_PLAN)),
+  plan: [],
   form: {
     exerciseName: '',
     weightKg: '',
     reps: '',
     setCount: '1',
     note: '',
-    bulkImportText: '',
     search: '',
+    statsSearch: '',
+    bodyWeightKg: '',
+    pasteText: '',
+    customName: '',
+    customBodyPart: 'Chest',
+    customCategory: 'Big',
   },
   pickerOpen: false,
+  pickerCreating: false,
   pickerMode: 'log',
   pickerTargetDay: null,
-  importOpen: false,
   installEvent: null,
   loading: true,
   storageReady: false,
@@ -195,20 +218,44 @@ const state = {
   planEditMode: false,
   editingLogId: null,
   progressExercise: null,
+  statsProgressExercise: null,
+  bodyWeightLogs: [],
+  showWelcome: false,
+  showPasteImport: false,
+  customExercises: [],
 };
 
 // ===== CATALOG =====
 
-function buildCatalog() {
+function buildCatalog(customExercises = []) {
   const map = new Map();
   for (const [name, category, equipment] of MASTER_EXERCISES) {
     map.set(name, { name, category, equipment });
   }
+  for (const ex of customExercises) {
+    map.set(ex.name, ex);
+  }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function rebuildCatalog() {
+  catalog = buildCatalog(state.customExercises);
 }
 
 function getCatalogCategory(name) {
   return catalog.find(c => c.name === name)?.category ?? 'Big';
+}
+
+function loadCustomExercises() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_EXERCISES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function saveCustomExercises() {
+  localStorage.setItem(CUSTOM_EXERCISES_KEY, JSON.stringify(state.customExercises));
 }
 
 // ===== STORAGE =====
@@ -251,7 +298,7 @@ async function getAllLogsFromDb() {
       rows.sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
       resolve(rows);
     };
-    request.onerror = () => reject(request.error || new Error('Could not read workout logs.'));
+    request.onerror = () => { db.close(); reject(request.error || new Error('Could not read workout logs.')); };
     transaction.oncomplete = () => db.close();
   });
 }
@@ -264,7 +311,7 @@ async function overwriteLogsInDb(logs) {
     store.clear();
     for (const item of logs) store.put(item);
     transaction.oncomplete = () => { db.close(); resolve(); };
-    transaction.onerror = () => reject(transaction.error || new Error('Could not save workout logs.'));
+    transaction.onerror = () => { db.close(); reject(transaction.error || new Error('Could not save workout logs.')); };
   });
 }
 
@@ -281,7 +328,7 @@ async function getPlanFromDb() {
     const store = transaction.objectStore(PLAN_STORE);
     const request = store.get(PLAN_KEY);
     request.onsuccess = () => resolve(request.result?.days ?? null);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => { db.close(); reject(request.error); };
     transaction.oncomplete = () => db.close();
   });
 }
@@ -297,7 +344,7 @@ async function savePlanToDb(days) {
     const store = transaction.objectStore(PLAN_STORE);
     store.put({ id: PLAN_KEY, days });
     transaction.oncomplete = () => { db.close(); resolve(); };
-    transaction.onerror = () => reject(transaction.error);
+    transaction.onerror = () => { db.close(); reject(transaction.error); };
   });
 }
 
@@ -323,10 +370,15 @@ async function initializeStorage() {
     if (savedPlan) state.plan = savedPlan;
   } catch (error) {
     console.error('Failed to load plan', error);
-  } finally {
-    state.loading = false;
-    render();
   }
+
+  state.bodyWeightLogs = loadBodyWeightLogs();
+  state.customExercises = loadCustomExercises();
+  rebuildCatalog();
+  if (!localStorage.getItem(WELCOMED_KEY)) state.showWelcome = true;
+
+  state.loading = false;
+  render();
 }
 
 async function saveLogs() {
@@ -336,6 +388,69 @@ async function saveLogs() {
   }
   await overwriteLogsInDb(state.logs);
   localStorage.removeItem(STORAGE_KEY);
+}
+
+// ===== BODY WEIGHT STORAGE =====
+
+function loadBodyWeightLogs() {
+  try {
+    const raw = localStorage.getItem(BODY_WEIGHT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.sort((a, b) => b.date.localeCompare(a.date)) : [];
+  } catch { return []; }
+}
+
+function saveBodyWeightLogs() {
+  localStorage.setItem(BODY_WEIGHT_KEY, JSON.stringify(state.bodyWeightLogs));
+}
+
+function addCustomExercise() {
+  const name = state.form.customName.trim();
+  if (!name) { showError('Enter an exercise name.'); return; }
+  if (catalog.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+    showError('An exercise with that name already exists.'); return;
+  }
+  state.customExercises.push({ name, category: state.form.customCategory, equipment: state.form.customBodyPart, custom: true });
+  saveCustomExercises();
+  rebuildCatalog();
+  state.pickerCreating = false;
+  state.form.customName = '';
+  render();
+}
+
+function deleteCustomExercise(name) {
+  state.customExercises = state.customExercises.filter(e => e.name !== name);
+  saveCustomExercises();
+  rebuildCatalog();
+  render();
+}
+
+function logBodyWeight() {
+  const kg = parseFloat(state.form.bodyWeightKg);
+  if (isNaN(kg) || kg <= 0 || kg > 500) { showError('Enter a valid weight between 1 and 500 kg.'); return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const existingIdx = state.bodyWeightLogs.findIndex(e => e.date === today);
+  if (existingIdx >= 0) {
+    state.bodyWeightLogs[existingIdx] = { date: today, kg };
+  } else {
+    state.bodyWeightLogs.unshift({ date: today, kg });
+    state.bodyWeightLogs.sort((a, b) => b.date.localeCompare(a.date));
+  }
+  saveBodyWeightLogs();
+  state.form.bodyWeightKg = '';
+  render();
+}
+
+function deleteBodyWeight(date) {
+  state.bodyWeightLogs = state.bodyWeightLogs.filter(e => e.date !== date);
+  saveBodyWeightLogs();
+  render();
+}
+
+function dismissWelcome() {
+  localStorage.setItem(WELCOMED_KEY, '1');
+  state.showWelcome = false;
+  render();
 }
 
 // ===== HELPERS =====
@@ -373,45 +488,6 @@ function findCatalogMatch(name) {
   }) || null;
 }
 
-function parseDateString(raw) {
-  if (!raw) return new Date().toISOString();
-  const match = String(raw).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (!match) return new Date().toISOString();
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  let year = Number(match[3]);
-  if (year < 100) year += 2000;
-  if (month < 1 || month > 12 || day < 1 || day > 31) return new Date().toISOString();
-  const parsed = new Date(year, month - 1, day, 12, 0, 0, 0);
-  if (Number.isNaN(parsed.getTime()) || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) {
-    return new Date().toISOString();
-  }
-  return parsed.toISOString();
-}
-
-function parseSegmentEntry(exercise, segment) {
-  const weightMatch = segment.match(/(\d+(?:\.\d+)?)\s*kg/i);
-  const repsMatch = segment.match(/(\d+)\s*reps?/i);
-  const setsMatch = segment.match(/(\d+)\s*sets?/i);
-  const dateMatch = segment.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
-  let weight = weightMatch ? Number(weightMatch[1]) : null;
-  let repsValue = repsMatch ? Number(repsMatch[1]) : null;
-  let setsValue = setsMatch ? Number(setsMatch[1]) : 1;
-  if (weight !== null && (Number.isNaN(weight) || weight < 0 || weight > 1000)) weight = null;
-  if (repsValue !== null && (!Number.isInteger(repsValue) || repsValue < 1 || repsValue > 999)) repsValue = null;
-  if (!Number.isInteger(setsValue) || setsValue < 1 || setsValue > 20) setsValue = 1;
-  if (weight === null && repsValue === null) return null;
-  return {
-    id: generateId(),
-    exercise_name: exercise,
-    weight_kg: weight,
-    reps: repsValue,
-    set_count: setsValue,
-    note: segment.trim().slice(0, 500),
-    logged_at: parseDateString(dateMatch ? dateMatch[1] : ''),
-  };
-}
-
 function formatSessionDate(dateStr) {
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return dateStr;
@@ -421,6 +497,12 @@ function formatSessionDate(dateStr) {
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function formatShortDate(dateStr) {
+  const d = new Date(dateStr + 'T12:00:00');
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 // ===== DATA / STATS =====
@@ -434,6 +516,12 @@ function getWorkoutStreak() {
     })
   );
   const today = new Date();
+  const todayKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+  const yest = new Date(today);
+  yest.setDate(yest.getDate() - 1);
+  const yestKey = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`;
+  // No workout today or yesterday means the streak is broken
+  if (!workoutDays.has(todayKey) && !workoutDays.has(yestKey)) return 0;
   let streak = 0;
   for (let i = 0; i < 365; i++) {
     const d = new Date(today);
@@ -669,50 +757,76 @@ function quickLogEntry(id) {
   render();
 }
 
-function importFromNotes() {
-  const rawText = state.form.bulkImportText.trim();
-  if (!rawText) { showError('Paste your old notes into the import box first.'); return; }
-  const lines = rawText.split('\n').map((l) => l.trim()).filter(Boolean);
+function parseTextImport(rawText) {
+  const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#'));
   const entries = [];
-  for (const line of lines) {
-    const bracketSegments = [...line.matchAll(/\(([^)]+)\)/g)].map((m) => m[1]);
-    const baseName = line.split('(')[0].replace(/\.+$/g, '').trim();
-    const fallbackName = baseName || line;
-    if (bracketSegments.length > 0) {
-      for (const segment of bracketSegments) {
-        const parsed = parseSegmentEntry(fallbackName, segment);
-        if (parsed) entries.push(parsed);
+  const skipped = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i].split(',').map(p => p.trim());
+    const exerciseRaw = parts[0];
+    if (!exerciseRaw) { skipped.push(i + 1); continue; }
+
+    const match = findCatalogMatch(exerciseRaw);
+    const exerciseName = (match ? match.name : exerciseRaw).slice(0, 200);
+
+    const weightStr = (parts[1] ?? '').replaceAll(/[^0-9.]/g, '');
+    const weight = weightStr ? Number.parseFloat(weightStr) : null;
+    if (weight !== null && (Number.isNaN(weight) || weight < 0 || weight > 1000)) { skipped.push(i + 1); continue; }
+
+    const repsStr = (parts[2] ?? '').replaceAll(/\D/g, '');
+    const reps = repsStr ? Number.parseInt(repsStr, 10) : null;
+    if (reps !== null && (Number.isNaN(reps) || reps < 1 || reps > 999)) { skipped.push(i + 1); continue; }
+
+    const setsStr = (parts[3] ?? '').replaceAll(/\D/g, '');
+    const sets = setsStr ? Math.min(20, Math.max(1, Number.parseInt(setsStr, 10))) : 1;
+
+    let loggedAt = new Date().toISOString();
+    const dateRaw = (parts[4] ?? '').trim().toLowerCase();
+    if (dateRaw && dateRaw !== 'today') {
+      if (dateRaw === 'yesterday') {
+        const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0);
+        loggedAt = d.toISOString();
+      } else {
+        const m = dateRaw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (m) {
+          const d = new Date(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T12:00:00`);
+          if (!Number.isNaN(d.getTime())) loggedAt = d.toISOString();
+        }
       }
-      continue;
     }
-    const parsedWhole = parseSegmentEntry(fallbackName, line);
-    if (parsedWhole) entries.push(parsedWhole);
+
+    entries.push({ id: generateId(), exercise_name: exerciseName, weight_kg: weight, reps, set_count: sets, note: null, logged_at: loggedAt, pr: false });
   }
-  if (entries.length === 0) { showError('No valid kg/reps lines were detected.'); return; }
-  let skipped = 0;
-  const normalizedEntries = [];
-  for (const item of entries) {
-    const matchedExercise = findCatalogMatch(item.exercise_name);
-    if (!matchedExercise) { skipped++; continue; }
-    normalizedEntries.push({ ...item, exercise_name: matchedExercise.name });
-  }
-  state.logs = [...normalizedEntries, ...state.logs].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
-  state.form.bulkImportText = '';
-  state.importOpen = false;
-  saveLogs().catch((err) => console.error('Failed to persist import', err));
+  return { entries, skipped };
+}
+
+function importFromPaste() {
+  const text = (state.form.pasteText || '').trim();
+  if (!text) { showError('Paste some workout data first.'); return; }
+  const { entries, skipped } = parseTextImport(text);
+  if (entries.length === 0) { showError('Could not read any entries — check the format and try again.'); return; }
+  const existingIds = new Set(state.logs.map(l => l.id));
+  const toAdd = entries.filter(e => !existingIds.has(e.id));
+  if (toAdd.length === 0) { showError('All entries already exist.'); return; }
+  state.logs = [...state.logs, ...toAdd].sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at));
+  saveLogs().catch(() => {});
+  state.form.pasteText = '';
+  state.showPasteImport = false;
   state.activeTab = TAB.history;
   render();
-  alert(`Imported ${normalizedEntries.length} entries. Skipped ${skipped} unmatched.`);
+  const note = skipped.length > 0 ? ` (${skipped.length} lines skipped)` : '';
+  alert(`Imported ${toAdd.length} entr${toAdd.length === 1 ? 'y' : 'ies'}${note}.`);
 }
 
 function exportLogsAsJson() {
   if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
-  const payload = { exportedAt: new Date().toISOString(), app: 'Workout Logger', version: 1, logs: state.logs };
+  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `workout-logger-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `just-lift-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -731,17 +845,37 @@ function importLogsFromJson() {
       let parsed;
       try { parsed = JSON.parse(reader.result); } catch { showError('Could not read file — make sure it is a valid backup.'); return; }
       if (parsed?.version !== 1 || !Array.isArray(parsed?.logs)) { showError('File format not recognised.'); return; }
+      if (parsed.logs.length > 10000) { showError('Backup too large — max 10,000 entries.'); return; }
       const valid = parsed.logs.filter((row) => {
+        if (typeof row.id !== 'string' || !row.id.trim()) return false;
         if (typeof row.exercise_name !== 'string' || !row.exercise_name.trim()) return false;
+        if (row.exercise_name.length > 200) return false;
         if (typeof row.logged_at !== 'string') return false;
-        if (row.weight_kg != null && (typeof row.weight_kg !== 'number' || row.weight_kg < 0 || row.weight_kg > 1000)) return false;
+        if (Number.isNaN(new Date(row.logged_at).getTime())) return false;
+        if (row.weight_kg != null && (typeof row.weight_kg !== 'number' || !Number.isFinite(row.weight_kg) || row.weight_kg < 0 || row.weight_kg > 1000)) return false;
         if (row.reps != null && (!Number.isInteger(row.reps) || row.reps < 1 || row.reps > 999)) return false;
         if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
         return true;
       });
       if (valid.length === 0) { showError('No valid entries found in that backup file.'); return; }
       const existingIds = new Set(state.logs.map((l) => l.id));
-      const toAdd = valid.filter((row) => !existingIds.has(row.id)).map((row) => ({ ...row, note: typeof row.note === 'string' ? row.note.slice(0, 500) : null }));
+      const seenIds = new Set();
+      const toAdd = valid
+        .filter((row) => {
+          if (existingIds.has(row.id) || seenIds.has(row.id)) return false;
+          seenIds.add(row.id);
+          return true;
+        })
+        .map((row) => ({
+          id: row.id,
+          exercise_name: row.exercise_name.trim().slice(0, 200),
+          weight_kg: row.weight_kg ?? null,
+          reps: row.reps ?? null,
+          set_count: row.set_count,
+          note: typeof row.note === 'string' ? row.note.slice(0, 500) : null,
+          logged_at: row.logged_at,
+          pr: row.pr === true,
+        }));
       if (toAdd.length === 0) { showError('All entries in that backup already exist.'); return; }
       state.logs = [...state.logs, ...toAdd].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
       saveLogs().catch(() => {});
@@ -848,6 +982,7 @@ function updateBottomNav() {
     { id: TAB.plan, label: 'Plan', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>` },
     { id: TAB.log, label: 'Log', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>` },
     { id: TAB.history, label: 'History', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>` },
+    { id: TAB.stats, label: 'Stats', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>` },
   ];
   nav.innerHTML = `<div class="nav-inner">${tabs.map((t) => `
     <button class="nav-tab ${state.activeTab === t.id ? 'active' : ''}" data-action="switch-tab" data-tab="${t.id}">
@@ -856,7 +991,29 @@ function updateBottomNav() {
     </button>`).join('')}</div>`;
 }
 
-// ===== PROGRESS CHART =====
+// ===== PROGRESS CHARTS =====
+
+function buildLineChart(sessions, color, keyFn) {
+  const weights = sessions.map(keyFn);
+  const minW = Math.min(...weights);
+  const maxW = Math.max(...weights);
+  const range = maxW - minW || 1;
+  const W = 280, H = 90, PX = 12, PY = 16;
+  const plotW = W - PX * 2;
+  const plotH = H - PY * 2;
+
+  const coords = sessions.map((s, i) => ({
+    x: PX + (i / (sessions.length - 1)) * plotW,
+    y: PY + (1 - (keyFn(s) - minW) / range) * plotH,
+    val: keyFn(s),
+    raw: s,
+  }));
+
+  const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const last = coords[coords.length - 1];
+
+  return { coords, polyPts, last, minW, maxW, W, H };
+}
 
 function renderProgressChart(exerciseName) {
   const sorted = state.logs
@@ -881,30 +1038,14 @@ function renderProgressChart(exerciseName) {
     return `<div class="chart-empty">Only 1 session — ${sessions[0]?.weight ?? '–'} kg. Log more to see a trend.</div>`;
   }
 
-  const weights = sessions.map(s => s.weight);
-  const minW = Math.min(...weights);
-  const maxW = Math.max(...weights);
-  const range = maxW - minW || 1;
-  const W = 280, H = 90, PX = 12, PY = 16;
-  const plotW = W - PX * 2;
-  const plotH = H - PY * 2;
-
-  const coords = sessions.map((s, i) => ({
-    x: PX + (i / (sessions.length - 1)) * plotW,
-    y: PY + (1 - (s.weight - minW) / range) * plotH,
-    weight: s.weight,
-    date: s.date,
-  }));
-
-  const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const last = coords[coords.length - 1];
+  const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sessions, 'var(--blue)', s => s.weight);
 
   return `
     <div class="chart-wrap">
       <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
         <polyline points="${polyPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
         ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"/>`).join('')}
-        <text x="${last.x.toFixed(1)}" y="${Math.max(PY - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label">${last.weight}kg</text>
+        <text x="${last.x.toFixed(1)}" y="${Math.max(H*0.18 - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label">${last.val}kg</text>
       </svg>
       <div class="chart-meta">
         <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
@@ -914,19 +1055,79 @@ function renderProgressChart(exerciseName) {
     </div>`;
 }
 
-function renderProgressModal() {
-  if (!state.progressExercise) return '';
+
+function renderBodyWeightChart(entries) {
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sorted, 'var(--green)', e => e.kg);
+
   return `
-    <div class="overlay" id="progress-overlay">
-      <div class="picker-sheet">
-        <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
-        <div class="sheet-header">
-          <span class="sheet-title">${escapeHtml(state.progressExercise)}</span>
-          <button class="sheet-close" data-action="close-progress">✕</button>
+    <div class="chart-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
+        <polyline points="${polyPts}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--green)' : 'var(--surface3)'}" stroke="var(--green)" stroke-width="1.5"/>`).join('')}
+        <text x="${last.x.toFixed(1)}" y="${Math.max(H*0.18 - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label" style="fill:var(--green)">${last.val}kg</text>
+      </svg>
+      <div class="chart-meta">
+        <span>${escapeHtml(formatShortDate(sorted[0].date))}</span>
+        <span class="chart-range">${minW}–${maxW} kg · ${sorted.length} entries</span>
+        <span>${escapeHtml(formatShortDate(sorted[sorted.length-1].date))}</span>
+      </div>
+    </div>`;
+}
+
+function renderExerciseProgressChart(exerciseName) {
+  const sorted = state.logs
+    .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
+    .slice()
+    .sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
+
+  if (sorted.length === 0) return '<div class="chart-empty">No weight data logged yet for this exercise.</div>';
+
+  const sessionMap = new Map();
+  for (const log of sorted) {
+    const d = new Date(log.logged_at);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const current = sessionMap.get(key);
+    if (!current || log.weight_kg > current.weight) {
+      sessionMap.set(key, { date: log.logged_at, weight: log.weight_kg });
+    }
+  }
+
+  const sessions = [...sessionMap.values()].slice(-12);
+  if (sessions.length < 2) {
+    return `<div class="chart-empty">Only 1 session — ${sessions[0]?.weight ?? '–'} kg. Log more to see a trend.</div>`;
+  }
+
+  const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sessions, 'var(--blue)', s => s.weight);
+
+  return `
+    <div class="chart-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
+        <polyline points="${polyPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"/>`).join('')}
+        <text x="${last.x.toFixed(1)}" y="${Math.max(H*0.18 - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label">${last.val}kg</text>
+      </svg>
+      <div class="chart-meta">
+        <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
+        <span class="chart-range">${minW}–${maxW} kg · ${sessions.length} sessions</span>
+        <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
+      </div>
+    </div>`;
+}
+
+// ===== WELCOME CARD =====
+
+function renderWelcomeCard() {
+  if (!state.showWelcome) return '';
+  return `
+    <div class="overlay welcome-overlay">
+      <div class="welcome-card">
+        <div class="welcome-title">Just Lift</div>
+        <div class="welcome-body">
+          <p>No account. No subscription. No ads.</p>
+          <p>Your workouts stay on your phone — nothing goes anywhere.</p>
         </div>
-        <div style="padding: 0.5rem 1.1rem 2rem;">
-          ${renderProgressChart(state.progressExercise)}
-        </div>
+        <button class="welcome-btn" data-action="dismiss-welcome">Let's go →</button>
       </div>
     </div>`;
 }
@@ -1036,7 +1237,12 @@ function renderPlan(stats) {
     ` : ''}
 
     <div class="section-stack">
-      ${state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
+      ${state.plan.length === 0 && !editMode ? `
+        <div class="empty-state">
+          <div class="empty-title">No training days yet</div>
+          <div class="empty-text">Tap Edit Plan to build your workout schedule from scratch.</div>
+        </div>` :
+        state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
       ${editMode ? `<button class="add-day-btn" data-action="add-day">+ Add Day</button>` : ''}
     </div>`;
 }
@@ -1077,18 +1283,7 @@ function renderLog(comparison) {
         <div class="input-row"><span class="input-row-label">Notes</span><input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}" placeholder="Optional" maxlength="500" /></div>
       </div>
       <button class="save-btn" data-action="save-log">${isEditing ? 'Update Set' : 'Log Set'}</button>
-      ${isEditing ? `<button class="ghost-btn" data-action="cancel-edit">Cancel</button>` : `
-        <button class="import-toggle-btn" data-action="toggle-import">
-          <svg class="import-chevron ${state.importOpen ? 'open' : ''}" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-          Import from notes
-        </button>
-        ${state.importOpen ? `
-          <div class="import-body">
-            <p class="import-hint">Paste lines like: <em>Bench Press (35kg 8 reps 3/4/26)</em></p>
-            <textarea class="textarea" data-field="bulkImportText" placeholder="Paste your old notes here" maxlength="50000">${escapeHtml(state.form.bulkImportText)}</textarea>
-            <button class="ghost-btn" data-action="import-notes">Import</button>
-          </div>` : ''}
-      `}
+      ${isEditing ? `<button class="ghost-btn" data-action="cancel-edit">Cancel</button>` : ''}
     </div>`;
 }
 
@@ -1101,8 +1296,18 @@ function renderHistory(stats) {
       ${stats.personalBest ? `<div class="page-subtitle">Top lift: ${escapeHtml(stats.personalBest.exercise_name)} ${stats.personalBest.weight_kg} kg</div>` : ''}
     </div>
     <div class="history-actions">
-      <button class="ghost-btn" data-action="export-json">Download backup</button>
-      <button class="ghost-btn" data-action="import-json">Import backup</button>
+      <button class="ghost-btn" data-action="export-json">Export as JSON</button>
+      <button class="ghost-btn" data-action="import-json">Import JSON backup</button>
+    </div>
+    <div class="backup-hint">Backups are .json files — only files exported from this app can be imported</div>
+    <div class="paste-import-wrap">
+      <button class="ghost-btn" data-action="toggle-paste-import">${state.showPasteImport ? 'Cancel text import' : 'Import from text'}</button>
+      ${state.showPasteImport ? `
+        <div class="paste-import-section">
+          <div class="paste-import-hint">One entry per line: <code>Exercise, weight kg, reps, sets, DD/MM/YYYY</code><br>Weight, reps, sets, and date are optional. Lines starting with # are ignored.</div>
+          <textarea class="paste-textarea" data-field="pasteText" placeholder="Bench Press, 80, 8, 3, 15/04/2025&#10;Squat, 100, 5, 5, 15/04/2025&#10;Pull Up, , 10, 4, today">${escapeHtml(state.form.pasteText || '')}</textarea>
+          <button class="primary-btn" data-action="import-paste">Import entries</button>
+        </div>` : ''}
     </div>
     <div class="storage-bar">
       <span class="storage-dot ${state.storageReady ? 'green' : 'orange'}"></span>
@@ -1154,8 +1359,50 @@ function renderHistory(stats) {
       </div>`}`;
 }
 
+function renderPickerItem(item) {
+  if (item.custom) {
+    return `
+      <div class="sheet-item-row">
+        <button class="sheet-item" data-action="pick-exercise" data-name="${escapeHtml(item.name)}">
+          <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
+          <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
+        </button>
+        <button class="delete-custom-btn" data-action="delete-custom-exercise" data-name="${escapeHtml(item.name)}" title="Delete">✕</button>
+      </div>`;
+  }
+  return `
+    <button class="sheet-item" data-action="pick-exercise" data-name="${escapeHtml(item.name)}">
+      <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
+      <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
+    </button>`;
+}
+
+function renderCreateExerciseForm() {
+  const BODY_PARTS = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Legs', 'Core', 'Other'];
+  return `
+    <div class="create-ex-form">
+      <input class="sheet-search" style="margin:0.75rem 1.1rem 0;" data-field="customName"
+             value="${escapeHtml(state.form.customName)}" placeholder="Exercise name…" id="customNameInput" />
+      <div class="create-ex-label">Muscle Group</div>
+      <div class="body-part-grid">
+        ${BODY_PARTS.map(part => `
+          <button class="body-part-btn${state.form.customBodyPart === part ? ' active' : ''}"
+                  data-action="set-body-part" data-part="${escapeHtml(part)}">${escapeHtml(part)}</button>`).join('')}
+      </div>
+      <div class="create-ex-label">Type</div>
+      <div class="category-toggle">
+        <button class="cat-btn${state.form.customCategory === 'Big' ? ' active' : ''}"
+                data-action="set-custom-category" data-cat="Big">Big (Compound)</button>
+        <button class="cat-btn${state.form.customCategory === 'Small' ? ' active' : ''}"
+                data-action="set-custom-category" data-cat="Small">Small (Isolation)</button>
+      </div>
+      <div style="padding:0.75rem 1.1rem;">
+        <button class="save-btn" data-action="save-custom-exercise">Save Exercise</button>
+      </div>
+    </div>`;
+}
+
 function renderPicker() {
-  const results = getFilteredCatalog();
   const title = state.pickerMode === 'plan' && state.pickerTargetDay !== null
     ? `Add to Day ${state.plan[state.pickerTargetDay]?.dayNumber ?? ''}`
     : 'Choose Exercise';
@@ -1164,16 +1411,92 @@ function renderPicker() {
       <div class="picker-sheet">
         <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
         <div class="sheet-header">
-          <span class="sheet-title">${escapeHtml(title)}</span>
-          <button class="sheet-close" data-action="close-picker">✕</button>
+          <span class="sheet-title">${state.pickerCreating ? 'Create Exercise' : escapeHtml(title)}</span>
+          <button class="sheet-close" data-action="${state.pickerCreating ? 'cancel-create-exercise' : 'close-picker'}">✕</button>
         </div>
-        <input class="sheet-search" id="pickerSearch" data-field="search" value="${escapeHtml(state.form.search)}" placeholder="Search…" />
-        <div class="sheet-list">
-          ${results.map((item) => `
-            <button class="sheet-item" data-action="pick-exercise" data-name="${escapeHtml(item.name)}">
-              <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
-              <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
-            </button>`).join('')}
+        ${state.pickerCreating ? renderCreateExerciseForm() : `
+          <input class="sheet-search" id="pickerSearch" data-field="search" value="${escapeHtml(state.form.search)}" placeholder="Search…" />
+          <div class="sheet-list">
+            ${getFilteredCatalog().map(renderPickerItem).join('')}
+            <button class="sheet-create-btn" data-action="open-create-exercise">+ Create custom exercise</button>
+          </div>`}
+      </div>
+    </div>`;
+}
+
+function renderStatsExerciseResults() {
+  const searchTerm = state.form.statsSearch.trim().toLowerCase();
+  if (!searchTerm) return `<div class="chart-empty">Search for an exercise to see your progress.</div>`;
+  const results = catalog.filter(c => c.name.toLowerCase().includes(searchTerm)).slice(0, 8);
+  if (results.length === 0) return `<div class="chart-empty">No exercises found.</div>`;
+  return `<div class="stats-exercise-list">
+    ${results.map(item => `
+      <button class="sheet-item" data-action="pick-stats-exercise" data-name="${escapeHtml(item.name)}">
+        <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
+        <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
+      </button>`).join('')}
+  </div>`;
+}
+
+function renderStats() {
+  const entries = state.bodyWeightLogs;
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayEntry = entries.find(e => e.date === todayStr);
+  const recent = entries.slice(0, 5);
+  const selected = state.statsProgressExercise;
+
+  return `
+    <div class="page-header">
+      <div class="page-title">Stats</div>
+    </div>
+    <div class="stats-sections">
+      <div class="stats-section-block">
+        <div class="stats-section-label">Exercise Progress</div>
+        <div class="day-card">
+          <div style="padding: 1rem 1.1rem 0.85rem;">
+            ${selected ? `
+              <div class="progress-ex-header">
+                <span class="progress-ex-name">${escapeHtml(selected)}</span>
+                <button class="ghost-btn" style="padding: 0.4rem 0.75rem; font-size: 0.8rem;" data-action="clear-stats-exercise">Change</button>
+              </div>
+              ${renderExerciseProgressChart(selected)}
+            ` : `
+              <input class="sheet-search" id="statsSearch" data-field="statsSearch"
+                     value="${escapeHtml(state.form.statsSearch)}"
+                     placeholder="Search exercise…"
+                     style="margin: 0 0 0.6rem;" />
+              <div id="statsExerciseResults">
+                ${renderStatsExerciseResults()}
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-section-block">
+        <div class="stats-section-label">Body Weight</div>
+        <div class="day-card">
+          <div style="padding: 1rem 1.1rem 0.85rem;">
+            <div class="weight-form">
+              <input class="weight-input" data-field="bodyWeightKg"
+                     value="${escapeHtml(state.form.bodyWeightKg)}"
+                     inputmode="decimal"
+                     placeholder="${todayEntry ? `Today: ${todayEntry.kg} kg — update` : 'Enter weight in kg'}" />
+              <button class="weight-log-btn" data-action="log-body-weight">Log</button>
+            </div>
+            ${entries.length >= 2 ? renderBodyWeightChart(entries.slice(0, 30).reverse()) : ''}
+            ${entries.length > 0 ? `
+              <div class="weight-entries-list">
+                ${recent.map(e => `
+                  <div class="weight-entry-row">
+                    <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}</span>
+                    <span class="weight-entry-kg">${e.kg} kg</span>
+                    <button class="icon-btn delete" data-action="delete-body-weight" data-date="${escapeHtml(e.date)}" title="Delete">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                    </button>
+                  </div>`).join('')}
+              </div>` : `<div class="chart-empty">No weight logged yet — enter your weight above.</div>`}
+          </div>
         </div>
       </div>
     </div>`;
@@ -1191,8 +1514,10 @@ function render() {
     tabContent = renderLog(comparison);
   } else if (state.activeTab === TAB.history) {
     tabContent = renderHistory(stats);
+  } else if (state.activeTab === TAB.stats) {
+    tabContent = renderStats();
   }
-  app.innerHTML = tabContent + renderPicker() + renderProgressModal();
+  app.innerHTML = tabContent + renderPicker() + renderWelcomeCard();
   updateBottomNav();
   updateTimerBar();
 }
@@ -1225,12 +1550,14 @@ document.addEventListener('input', (event) => {
   if (field === 'search' && state.pickerOpen) {
     const list = document.querySelector('.sheet-list');
     if (list) {
-      list.innerHTML = getFilteredCatalog().map((item) => `
-        <button class="sheet-item" data-action="pick-exercise" data-name="${escapeHtml(item.name)}">
-          <div><span class="sheet-item-name">${escapeHtml(item.name)}</span><span class="sheet-item-meta">${escapeHtml(item.equipment)}</span></div>
-          <span class="sheet-item-tag">${escapeHtml(item.category)}</span>
-        </button>`).join('');
+      list.innerHTML = getFilteredCatalog().map(renderPickerItem).join('') +
+        '<button class="sheet-create-btn" data-action="open-create-exercise">+ Create custom exercise</button>';
     }
+  }
+
+  if (field === 'statsSearch' && state.activeTab === TAB.stats && !state.statsProgressExercise) {
+    const container = document.getElementById('statsExerciseResults');
+    if (container) container.innerHTML = renderStatsExerciseResults();
   }
 });
 
@@ -1250,8 +1577,20 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'close-picker') {
     state.pickerOpen = false; state.pickerMode = 'log'; state.pickerTargetDay = null; state.form.search = '';
+    state.pickerCreating = false; state.form.customName = '';
     render(); return;
   }
+  if (action === 'open-create-exercise') {
+    state.pickerCreating = true; state.form.customName = '';
+    render(); document.getElementById('customNameInput')?.focus(); return;
+  }
+  if (action === 'cancel-create-exercise') {
+    state.pickerCreating = false; state.form.customName = ''; render(); return;
+  }
+  if (action === 'save-custom-exercise') { addCustomExercise(); return; }
+  if (action === 'delete-custom-exercise') { deleteCustomExercise(target.dataset.name); return; }
+  if (action === 'set-body-part') { state.form.customBodyPart = target.dataset.part; render(); return; }
+  if (action === 'set-custom-category') { state.form.customCategory = target.dataset.cat; render(); return; }
   if (action === 'pick-exercise' || action === 'pick-suggestion') {
     const name = target.dataset.name || '';
     if (state.pickerMode === 'plan' && state.pickerTargetDay !== null) {
@@ -1285,21 +1624,35 @@ document.addEventListener('click', (event) => {
   if (action === 'quick-log') { quickLogEntry(target.dataset.id); return; }
   if (action === 'delete-log') { deleteLog(target.dataset.id); return; }
   if (action === 'undo-delete') { undoDelete(); return; }
-  if (action === 'toggle-import') { state.importOpen = !state.importOpen; render(); return; }
-  if (action === 'import-notes') { importFromNotes(); return; }
   if (action === 'export-json') { exportLogsAsJson(); return; }
   if (action === 'import-json') { importLogsFromJson(); return; }
+  if (action === 'toggle-paste-import') { state.showPasteImport = !state.showPasteImport; render(); return; }
+  if (action === 'import-paste') { importFromPaste(); return; }
   if (action === 'skip-timer') { stopRestTimer(); return; }
   if (action === 'install-app') { maybeInstallApp(); return; }
-  if (action === 'show-progress') { state.progressExercise = target.dataset.name || null; render(); return; }
-  if (action === 'close-progress') { state.progressExercise = null; render(); return; }
+  if (action === 'show-progress') {
+    state.statsProgressExercise = target.dataset.name || null;
+    state.activeTab = TAB.stats;
+    render();
+    return;
+  }
+  if (action === 'log-body-weight') { logBodyWeight(); return; }
+  if (action === 'delete-body-weight') { deleteBodyWeight(target.dataset.date); return; }
+  if (action === 'pick-stats-exercise') {
+    state.statsProgressExercise = target.dataset.name || null;
+    state.form.statsSearch = '';
+    render();
+    return;
+  }
+  if (action === 'clear-stats-exercise') { state.statsProgressExercise = null; render(); return; }
+  if (action === 'dismiss-welcome') { dismissWelcome(); return; }
 });
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault(); state.installEvent = event; render();
 });
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !window.Capacitor) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }
 

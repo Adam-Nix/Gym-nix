@@ -1,6 +1,6 @@
 {
-  "name": "Workout Logger",
-  "short_name": "Workout",
+  "name": "Just Lift",
+  "short_name": "Just Lift",
   "description": "A local-first personal workout logger.",
   "display": "standalone",
   "start_url": "./",
