@@ -238,6 +238,8 @@ const state = {
   showPastePlan: false,
   showWelcomeFeatures: false,
   customExercises: [],
+  toastMessage: null,
+  toastTimerId: null,
 };
 
 // ===== CATALOG =====
@@ -644,6 +646,13 @@ function isNewPersonalBest(exerciseName, weightKg) {
 
 // ===== ACTIONS =====
 
+function showToast(msg) {
+  clearTimeout(state.toastTimerId);
+  state.toastMessage = msg;
+  render();
+  state.toastTimerId = setTimeout(() => { state.toastMessage = null; render(); }, 3000);
+}
+
 function showError(msg) {
   clearTimeout(state.errorTimerId);
   state.errorMessage = msg;
@@ -853,6 +862,7 @@ function importFromPaste() {
 
 function exportLogsAsJson() {
   if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
+  showToast('Your data is downloading…');
   const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -1445,11 +1455,6 @@ function renderPlan(stats) {
           <div class="empty-text">Tap Edit Plan to build your workout schedule from scratch.</div>
         </div>` :
         state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
-      ${!editMode ? `
-        <div class="features-card">
-          <div class="features-card-title">Features</div>
-          ${renderFeatureList()}
-        </div>` : ''}
       ${editMode ? `
         <button class="add-day-btn" data-action="add-day">+ Add Day</button>
         <div class="paste-import-wrap">
@@ -1788,7 +1793,7 @@ function render() {
   } else if (state.activeTab === TAB.stats) {
     tabContent = renderStats();
   }
-  app.innerHTML = tabContent + renderPicker() + renderWelcomeCard();
+  app.innerHTML = tabContent + renderPicker() + renderWelcomeCard() + (state.toastMessage ? `<div class="app-toast">${escapeHtml(state.toastMessage)}</div>` : '');
   updateBottomNav();
   updateTimerBar();
 }
