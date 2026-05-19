@@ -1027,7 +1027,7 @@ function renderPlan(stats) {
       <div class="welcome-card">
         <div class="welcome-icon">🏋️</div>
         <div class="welcome-title">Welcome to Workout Logger</div>
-        <div class="welcome-text">Start by exploring the default workout plan, or customize it to match your routine. Then head to the Log tab to begin tracking your sessions.</div>
+        <div class="welcome-text">Hi, my name is Adam. I'm a student in tech and I just started the gym. I couldn't find a good way to track my progress, so I decided to make this app. Start by exploring the default workout plan, or customize it to match your routine. Then head to the Log tab to begin tracking your sessions.</div>
       </div>
     ` : ''}
 
