@@ -122,6 +122,33 @@ button, input, textarea, select {
   margin-top: 0.3rem;
 }
 
+/* ===== WELCOME CARD ===== */
+.welcome-card {
+  margin: 0 1.1rem 1rem;
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  padding: 1.4rem 1.2rem;
+  text-align: center;
+}
+
+.welcome-icon {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.welcome-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text1);
+  margin-bottom: 0.5rem;
+}
+
+.welcome-text {
+  font-size: 0.85rem;
+  color: var(--text2);
+  line-height: 1.5;
+}
+
 /* ===== STATS CHIPS ROW ===== */
 .stats-row {
   display: flex;
