@@ -180,6 +180,13 @@ const BODY_WEIGHT_KEY = 'just-lift-bodyweight-v1';
 const WELCOMED_KEY = 'just-lift-welcomed-v1';
 const CUSTOM_EXERCISES_KEY = 'just-lift-custom-exercises-v1';
 const TAB = { plan: 'plan', log: 'log', history: 'history', stats: 'stats' };
+const APP_FEATURES = [
+  { section: 'Log & Track', items: ['Log sets — weight, reps, sets and notes', 'Drop sets — track weight drops within a set', 'Rest timer — auto-starts after every set', 'Personal records — automatic PR detection'] },
+  { section: 'Planning', items: ['Workout plans — build multi-day training schedules', 'History to plan — save any past session as a plan day'] },
+  { section: 'Progress', items: ['Exercise charts — weight trend per lift over time', '1RM estimator — estimated one-rep max from your logs', 'Weekly volume — total kg lifted per week', 'Body weight tracking — log and chart your weight', 'Streaks — consecutive training day counter'] },
+  { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
+  { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
+];
 
 const app = document.getElementById('app');
 let catalog = buildCatalog();
@@ -198,6 +205,12 @@ const state = {
     statsSearch: '',
     bodyWeightKg: '',
     pasteText: '',
+    pastePlanText: '',
+    plateWeight: '',
+    barWeight: '20',
+    dropEnabled: false,
+    dropWeightKg: '',
+    dropReps: '',
     customName: '',
     customBodyPart: 'Chest',
     customCategory: 'Big',
@@ -222,6 +235,8 @@ const state = {
   bodyWeightLogs: [],
   showWelcome: false,
   showPasteImport: false,
+  showPastePlan: false,
+  showWelcomeFeatures: false,
   customExercises: [],
 };
 
@@ -644,6 +659,9 @@ function resetLogForm(keepExercise = true) {
     reps: '',
     setCount: '1',
     note: '',
+    dropEnabled: false,
+    dropWeightKg: '',
+    dropReps: '',
   };
 }
 
@@ -672,10 +690,19 @@ function addWorkoutLog() {
     showError('Sets must be a whole number between 1 and 20.'); return;
   }
 
+  const parsedDropWeight = state.form.dropEnabled && state.form.dropWeightKg.trim() ? Number(state.form.dropWeightKg) : null;
+  const parsedDropReps = state.form.dropEnabled && state.form.dropReps.trim() ? Number(state.form.dropReps) : null;
+  if (parsedDropWeight !== null && (Number.isNaN(parsedDropWeight) || parsedDropWeight < 0 || parsedDropWeight > 1000)) {
+    showError('Drop weight must be between 0 and 1000 kg.'); return;
+  }
+  if (parsedDropReps !== null && (!Number.isInteger(parsedDropReps) || parsedDropReps < 1 || parsedDropReps > 999)) {
+    showError('Drop reps must be a whole number between 1 and 999.'); return;
+  }
+
   if (state.editingLogId) {
     state.logs = state.logs.map(l => {
       if (l.id !== state.editingLogId) return l;
-      return { ...l, exercise_name: exerciseName, weight_kg: parsedWeight, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null };
+      return { ...l, exercise_name: exerciseName, weight_kg: parsedWeight, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: parsedDropWeight, drop_reps: parsedDropReps };
     });
     state.editingLogId = null;
     saveLogs().catch(err => console.error('Failed to save edit', err));
@@ -693,6 +720,8 @@ function addWorkoutLog() {
     reps: parsedReps,
     set_count: parsedSets,
     note: state.form.note.trim() || null,
+    drop_weight_kg: parsedDropWeight,
+    drop_reps: parsedDropReps,
     logged_at: new Date().toISOString(),
     pr: isPR,
   });
@@ -713,6 +742,9 @@ function startEditLog(id) {
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
   state.form.note = entry.note || '';
+  state.form.dropEnabled = !!(entry.drop_weight_kg != null || entry.drop_reps != null);
+  state.form.dropWeightKg = entry.drop_weight_kg != null ? String(entry.drop_weight_kg) : '';
+  state.form.dropReps = entry.drop_reps != null ? String(entry.drop_reps) : '';
   state.activeTab = TAB.log;
   render();
 }
@@ -897,6 +929,75 @@ function maybeInstallApp() {
 
 // ===== PLAN EDITING =====
 
+function parsePlanText(rawText) {
+  const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#'));
+  const exercises = [];
+  const skipped = [];
+  for (let i = 0; i < lines.length; i++) {
+    const parts = lines[i].split(',').map(p => p.trim());
+    const exerciseRaw = parts[0];
+    if (!exerciseRaw) { skipped.push(i + 1); continue; }
+    const match = findCatalogMatch(exerciseRaw);
+    const name = (match ? match.name : exerciseRaw).slice(0, 200);
+    const category = match ? match.category : 'Small';
+    const setsRaw = (parts[1] ?? '').replaceAll(/\D/g, '');
+    const sets = setsRaw ? Math.min(20, Math.max(1, Number.parseInt(setsRaw, 10))) : 3;
+    const repsRaw = (parts[2] ?? '').trim();
+    let repMin = 8;
+    let repMax = 12;
+    if (repsRaw) {
+      const range = repsRaw.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+      if (range) {
+        repMin = Math.min(Number.parseInt(range[1], 10), 999);
+        repMax = Math.min(Number.parseInt(range[2], 10), 999);
+      } else {
+        const single = repsRaw.replaceAll(/\D/g, '');
+        if (single) { repMin = repMax = Math.min(Number.parseInt(single, 10), 999); }
+      }
+    }
+    exercises.push({ name, sets, repMin, repMax, category });
+  }
+  return { exercises, skipped };
+}
+
+function importPlanFromPaste() {
+  const text = (state.form.pastePlanText || '').trim();
+  if (!text) { showError('Paste some exercises first.'); return; }
+  const { exercises, skipped } = parsePlanText(text);
+  if (exercises.length === 0) { showError('Could not read any exercises — check the format and try again.'); return; }
+  const n = state.plan.length + 1;
+  state.plan.push({ dayNumber: n, title: `Day ${n}`, exercises });
+  savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+  state.form.pastePlanText = '';
+  state.showPastePlan = false;
+  render();
+  const note = skipped.length > 0 ? ` (${skipped.length} lines skipped)` : '';
+  alert(`Day ${n} added with ${exercises.length} exercise${exercises.length === 1 ? '' : 's'}${note}.`);
+}
+
+function saveSessionAsPlanDay(dateKey) {
+  const session = getGroupedSessions().find(s => s.dateKey === dateKey);
+  if (!session) return;
+  const seen = new Set();
+  const exercises = [];
+  for (const entry of session.entries) {
+    if (seen.has(entry.exercise_name)) continue;
+    seen.add(entry.exercise_name);
+    const match = catalog.find(c => c.name === entry.exercise_name);
+    const sets = entry.set_count || 1;
+    const reps = entry.reps || 8;
+    exercises.push({ name: entry.exercise_name, sets, repMin: reps, repMax: reps, category: match ? match.category : 'Small' });
+  }
+  if (exercises.length === 0) return;
+  const label = formatSessionDate(session.date);
+  const n = state.plan.length + 1;
+  state.plan.push({ dayNumber: n, title: label, exercises });
+  savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+  state.activeTab = TAB.plan;
+  render();
+  alert(`"${label}" added to your plan as Day ${n}.`);
+}
+
 function addDayToPlan() {
   const n = state.plan.length + 1;
   state.plan.push({ dayNumber: n, title: `Day ${n}`, exercises: [] });
@@ -1015,6 +1116,95 @@ function buildLineChart(sessions, color, keyFn) {
   return { coords, polyPts, last, minW, maxW, W, H };
 }
 
+function getBest1RM(exerciseName) {
+  let best = 0;
+  for (const log of state.logs) {
+    if (log.exercise_name !== exerciseName || !log.weight_kg || !log.reps || log.reps < 1) continue;
+    const est = log.weight_kg * (1 + log.reps / 30);
+    if (est > best) best = est;
+  }
+  return best > 0 ? Math.round(best) : null;
+}
+
+function getSessionDuration(entries) {
+  if (entries.length < 2) return null;
+  const times = entries.map(e => new Date(e.logged_at).getTime());
+  const mins = Math.round((Math.max(...times) - Math.min(...times)) / 60000);
+  return mins >= 2 ? mins : null;
+}
+
+function getWeeklyVolume() {
+  const weeks = new Map();
+  for (const log of state.logs) {
+    if (!log.weight_kg || !log.reps) continue;
+    const d = new Date(log.logged_at);
+    const diff = (d.getDay() === 0 ? -6 : 1) - d.getDay();
+    const weekStart = new Date(d);
+    weekStart.setDate(d.getDate() + diff);
+    const key = weekStart.toISOString().slice(0, 10);
+    weeks.set(key, (weeks.get(key) || 0) + log.weight_kg * log.reps * (log.set_count || 1));
+  }
+  return [...weeks.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-10);
+}
+
+function calculatePlates(targetKg, barKg) {
+  const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+  let remaining = Math.round(((targetKg - barKg) / 2) * 100) / 100;
+  if (remaining < 0) return null;
+  const result = [];
+  for (const plate of PLATES) {
+    const count = Math.floor(Math.round((remaining / plate) * 1000) / 1000);
+    if (count > 0) {
+      result.push({ weight: plate, count });
+      remaining = Math.round((remaining - count * plate) * 100) / 100;
+    }
+  }
+  return { plates: result, remainder: remaining };
+}
+
+function renderPlateResult() {
+  const target = Number.parseFloat(state.form.plateWeight);
+  const bar = Number.parseFloat(state.form.barWeight);
+  if (!state.form.plateWeight.trim() || Number.isNaN(target) || target <= 0) return '<div class="plate-hint">Enter a target weight above.</div>';
+  if (target < bar) return '<div class="plate-hint">Target is less than the bar weight.</div>';
+  if (target === bar) return '<div class="plate-hint">Just the bar — no plates needed.</div>';
+  const result = calculatePlates(target, bar);
+  if (!result) return '<div class="plate-hint">Can\'t make that weight.</div>';
+  if (result.plates.length === 0) return '<div class="plate-hint">No plates needed.</div>';
+  const platesStr = result.plates.map(p => `${p.count}×${p.weight}kg`).join(' + ');
+  const exact = result.remainder < 0.01;
+  return `
+    <div class="plate-result-row">
+      <span class="plate-result-label">Each side</span>
+      <span class="plate-result-plates">${platesStr}</span>
+    </div>
+    ${!exact ? `<div class="plate-hint">Closest possible — ${result.remainder}kg remainder</div>` : ''}`;
+}
+
+function renderWeeklyVolumeChart() {
+  const weeks = getWeeklyVolume();
+  if (weeks.length < 2) return '<div class="chart-empty">Log more sessions to see weekly volume trend.</div>';
+  const W = 280, H = 80, PX = 4, gap = 3;
+  const maxVol = Math.max(...weeks.map(([, v]) => v));
+  const barW = Math.floor((W - PX * 2 - gap * (weeks.length - 1)) / weeks.length);
+  const bars = weeks.map(([, vol], i) => {
+    const barH = Math.max(3, Math.round((vol / maxVol) * H));
+    const x = PX + i * (barW + gap);
+    return `<rect x="${x}" y="${H - barH}" width="${barW}" height="${barH}" rx="2" fill="${i === weeks.length - 1 ? 'var(--blue)' : 'var(--surface3)'}"/>`;
+  }).join('');
+  const thisWeek = Math.round(weeks[weeks.length - 1][1]);
+  const avg = Math.round(weeks.reduce((s, [, v]) => s + v, 0) / weeks.length);
+  return `
+    <div class="chart-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">${bars}</svg>
+      <div class="chart-meta">
+        <span>${weeks.length} weeks</span>
+        <span class="chart-range">${thisWeek.toLocaleString()} kg this week</span>
+        <span>${avg.toLocaleString()} kg avg</span>
+      </div>
+    </div>`;
+}
+
 function renderProgressChart(exerciseName) {
   const sorted = state.logs
     .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
@@ -1100,6 +1290,7 @@ function renderExerciseProgressChart(exerciseName) {
 
   const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sessions, 'var(--blue)', s => s.weight);
 
+  const orm = getBest1RM(exerciseName);
   return `
     <div class="chart-wrap">
       <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
@@ -1112,7 +1303,17 @@ function renderExerciseProgressChart(exerciseName) {
         <span class="chart-range">${minW}–${maxW} kg · ${sessions.length} sessions</span>
         <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
       </div>
+      ${orm ? `<div class="orm-row"><span class="orm-label">Est. 1RM</span><span class="orm-value">${orm} kg</span></div>` : ''}
     </div>`;
+}
+
+function renderFeatureList() {
+  return `<div class="feature-list">${APP_FEATURES.map(group => `
+    <div class="feature-group">
+      <div class="feature-group-label">${escapeHtml(group.section)}</div>
+      ${group.items.map(item => `<div class="feature-item">• ${escapeHtml(item)}</div>`).join('')}
+    </div>`).join('')}
+  </div>`;
 }
 
 // ===== WELCOME CARD =====
@@ -1124,9 +1325,11 @@ function renderWelcomeCard() {
       <div class="welcome-card">
         <div class="welcome-title">Just Lift</div>
         <div class="welcome-body">
+          <p>My name is Adam. I built this app because I couldn't find a simple, straightforward gym tracker that didn't come with subscriptions, accounts, or gimmicks — so I made one.</p>
           <p>No account. No subscription. No ads.</p>
-          <p>Your workouts stay on your phone — nothing goes anywhere.</p>
         </div>
+        <button class="welcome-features-btn" data-action="toggle-welcome-features">${state.showWelcomeFeatures ? 'Hide features ↑' : 'See what\'s inside ↓'}</button>
+        ${state.showWelcomeFeatures ? renderFeatureList() : ''}
         <button class="welcome-btn" data-action="dismiss-welcome">Let's go →</button>
       </div>
     </div>`;
@@ -1243,7 +1446,22 @@ function renderPlan(stats) {
           <div class="empty-text">Tap Edit Plan to build your workout schedule from scratch.</div>
         </div>` :
         state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
-      ${editMode ? `<button class="add-day-btn" data-action="add-day">+ Add Day</button>` : ''}
+      ${!editMode ? `
+        <div class="features-card">
+          <div class="features-card-title">Features</div>
+          ${renderFeatureList()}
+        </div>` : ''}
+      ${editMode ? `
+        <button class="add-day-btn" data-action="add-day">+ Add Day</button>
+        <div class="paste-import-wrap">
+          <button class="ghost-btn" data-action="toggle-paste-plan">${state.showPastePlan ? 'Cancel text import' : 'Import day from text'}</button>
+          ${state.showPastePlan ? `
+            <div class="paste-import-section">
+              <div class="paste-import-hint">One exercise per line: <code>Exercise, sets, reps</code><br>Reps can be a range like <code>8-12</code>. Sets and reps are optional.</div>
+              <textarea class="paste-textarea" data-field="pastePlanText" placeholder="Bench Press, 3, 8-12&#10;Squat, 5, 5&#10;Pull Up, 4, 6-10&#10;Lateral Raises, 3, 12-15">${escapeHtml(state.form.pastePlanText || '')}</textarea>
+              <button class="primary-btn" data-action="import-plan-paste">Add as plan day</button>
+            </div>` : ''}
+        </div>` : ''}
     </div>`;
 }
 
@@ -1277,9 +1495,17 @@ function renderLog(comparison) {
           <div><div class="perf-label">Personal best</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div></div>
         </div>` : ''}
       <div class="input-card">
-        <div class="input-row"><span class="input-row-label">Weight kg</span><input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. 35" /></div>
+        <div class="input-row"><span class="input-row-label">Weight kg</span><input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. 100" /></div>
         <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
         <div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>
+        <div class="input-row drop-toggle-row">
+          <span class="input-row-label">Drop set</span>
+          <button class="drop-toggle-btn${state.form.dropEnabled ? ' active' : ''}" data-action="toggle-drop-set">${state.form.dropEnabled ? 'On' : 'Off'}</button>
+        </div>
+        ${state.form.dropEnabled ? `
+        <div class="drop-divider"></div>
+        <div class="input-row"><span class="input-row-label">Drop to kg</span><input class="input-field" data-field="dropWeightKg" value="${escapeHtml(state.form.dropWeightKg)}" inputmode="decimal" placeholder="e.g. 75" /></div>
+        <div class="input-row"><span class="input-row-label">Drop reps</span><input class="input-field" data-field="dropReps" value="${escapeHtml(state.form.dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>` : ''}
         <div class="input-row"><span class="input-row-label">Notes</span><input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}" placeholder="Optional" maxlength="500" /></div>
       </div>
       <button class="save-btn" data-action="save-log">${isEditing ? 'Update Set' : 'Log Set'}</button>
@@ -1328,32 +1554,53 @@ function renderHistory(stats) {
           <div class="session-group">
             <div class="session-head">
               <span class="session-date-label">${escapeHtml(formatSessionDate(session.date))}</span>
-              ${session.totalVolume > 0 ? `<span class="session-volume-label">${Math.round(session.totalVolume).toLocaleString()} kg volume</span>` : ''}
+              <div class="session-head-right">
+                ${(() => { const mins = getSessionDuration(session.entries); return mins ? `<span class="session-volume-label">${mins} min</span>` : ''; })()}
+                ${session.totalVolume > 0 ? `<span class="session-volume-label">${Math.round(session.totalVolume).toLocaleString()} kg</span>` : ''}
+                <button class="session-plan-btn" data-action="save-session-as-plan" data-datekey="${escapeHtml(session.dateKey)}" title="Save as plan day">+ Plan</button>
+              </div>
             </div>
             <div class="session-entries">
-              ${session.entries.map((entry) => {
-                const isPB = entry.weight_kg != null && entry.weight_kg >= (pbs.get(entry.exercise_name) ?? -1);
-                return `
-                  <div class="hist-row">
-                    <div class="hist-left">
-                      <button class="hist-name-btn" data-action="show-progress" data-name="${escapeHtml(entry.exercise_name)}">${escapeHtml(entry.exercise_name)}</button>
-                      <div class="hist-stats">${entry.weight_kg ?? '–'} kg × ${entry.reps ?? '–'} reps × ${entry.set_count} sets</div>
-                      ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
+              ${(() => {
+                const exMap = new Map();
+                for (const entry of session.entries) {
+                  if (!exMap.has(entry.exercise_name)) exMap.set(entry.exercise_name, []);
+                  exMap.get(entry.exercise_name).push(entry);
+                }
+                return [...exMap.entries()].map(([exName, entries]) => {
+                  const totalSets = entries.reduce((s, e) => s + (e.set_count || 1), 0);
+                  return `
+                  <div class="hist-exercise-group">
+                    <div class="hist-exercise-header">
+                      <button class="hist-name-btn" data-action="show-progress" data-name="${escapeHtml(exName)}">${escapeHtml(exName)}</button>
+                      <span class="hist-ex-summary">${totalSets} set${totalSets === 1 ? '' : 's'}</span>
                     </div>
-                    <div class="hist-right">
-                      ${isPB ? `<span class="pr-badge">PR</span>` : ''}
-                      <button class="icon-btn edit" data-action="edit-log" data-id="${escapeHtml(entry.id)}" title="Edit">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      </button>
-                      <button class="icon-btn repeat" data-action="quick-log" data-id="${escapeHtml(entry.id)}" title="Log again">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.52"/></svg>
-                      </button>
-                      <button class="icon-btn delete" data-action="delete-log" data-id="${escapeHtml(entry.id)}" title="Delete">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-                      </button>
-                    </div>
+                    ${entries.map((entry) => {
+                      const isPB = entry.weight_kg != null && entry.weight_kg >= (pbs.get(entry.exercise_name) ?? -1);
+                      return `
+                      <div class="hist-set-row">
+                        <div class="hist-set-left">
+                          <span class="hist-set-stats">${entry.weight_kg ?? '–'} kg × ${entry.reps ?? '–'} reps × ${entry.set_count} sets${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${entry.drop_weight_kg ?? '–'} kg × ${entry.drop_reps ?? '–'} reps` : ''}</span>
+                          ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
+                        </div>
+                        <div class="hist-right">
+                          ${isPB ? `<span class="pr-badge">PR</span>` : ''}
+                          ${entry.drop_weight_kg != null || entry.drop_reps != null ? `<span class="drop-badge">DROP</span>` : ''}
+                          <button class="icon-btn edit" data-action="edit-log" data-id="${escapeHtml(entry.id)}" title="Edit">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                          </button>
+                          <button class="icon-btn repeat" data-action="quick-log" data-id="${escapeHtml(entry.id)}" title="Log again">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.52"/></svg>
+                          </button>
+                          <button class="icon-btn delete" data-action="delete-log" data-id="${escapeHtml(entry.id)}" title="Delete">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                          </button>
+                        </div>
+                      </div>`;
+                    }).join('')}
                   </div>`;
-              }).join('')}
+                }).join('');
+              })()}
             </div>
           </div>`).join('')}
       </div>`}`;
@@ -1450,6 +1697,31 @@ function renderStats() {
       <div class="page-title">Stats</div>
     </div>
     <div class="stats-sections">
+      <div class="stats-section-block">
+        <div class="stats-section-label">Weekly Volume</div>
+        <div class="day-card">
+          <div style="padding: 1rem 1.1rem 0.85rem;">
+            ${renderWeeklyVolumeChart()}
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-section-block">
+        <div class="stats-section-label">Plate Calculator</div>
+        <div class="day-card">
+          <div style="padding: 1rem 1.1rem 0.85rem;">
+            <div class="plate-calc-row">
+              <input class="input-field plate-weight-input" data-field="plateWeight" id="plateWeightInput"
+                     value="${escapeHtml(state.form.plateWeight)}" inputmode="decimal" placeholder="Target weight kg" />
+              <div class="bar-btns">
+                ${['20','15','10'].map(w => `<button class="bar-btn${state.form.barWeight === w ? ' active' : ''}" data-action="set-bar-weight" data-weight="${w}">${w}kg bar</button>`).join('')}
+              </div>
+            </div>
+            <div id="plateResult">${renderPlateResult()}</div>
+          </div>
+        </div>
+      </div>
+
       <div class="stats-section-block">
         <div class="stats-section-label">Exercise Progress</div>
         <div class="day-card">
@@ -1559,6 +1831,10 @@ document.addEventListener('input', (event) => {
     const container = document.getElementById('statsExerciseResults');
     if (container) container.innerHTML = renderStatsExerciseResults();
   }
+  if (field === 'plateWeight' && state.activeTab === TAB.stats) {
+    const container = document.getElementById('plateResult');
+    if (container) container.innerHTML = renderPlateResult();
+  }
 });
 
 document.addEventListener('click', (event) => {
@@ -1589,8 +1865,20 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'save-custom-exercise') { addCustomExercise(); return; }
   if (action === 'delete-custom-exercise') { deleteCustomExercise(target.dataset.name); return; }
-  if (action === 'set-body-part') { state.form.customBodyPart = target.dataset.part; render(); return; }
-  if (action === 'set-custom-category') { state.form.customCategory = target.dataset.cat; render(); return; }
+  if (action === 'set-body-part') {
+    state.form.customBodyPart = target.dataset.part;
+    document.querySelectorAll('.body-part-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.part === state.form.customBodyPart);
+    });
+    return;
+  }
+  if (action === 'set-custom-category') {
+    state.form.customCategory = target.dataset.cat;
+    document.querySelectorAll('.cat-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.cat === state.form.customCategory);
+    });
+    return;
+  }
   if (action === 'pick-exercise' || action === 'pick-suggestion') {
     const name = target.dataset.name || '';
     if (state.pickerMode === 'plan' && state.pickerTargetDay !== null) {
@@ -1618,6 +1906,12 @@ document.addEventListener('click', (event) => {
   if (action === 'add-day') { addDayToPlan(); return; }
   if (action === 'remove-day') { removeDayFromPlan(Number(target.dataset.dayIndex)); return; }
   if (action === 'remove-plan-ex') { removeExerciseFromDay(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
+  if (action === 'toggle-drop-set') {
+    state.form.dropEnabled = !state.form.dropEnabled;
+    if (!state.form.dropEnabled) { state.form.dropWeightKg = ''; state.form.dropReps = ''; }
+    render();
+    return;
+  }
   if (action === 'save-log') { addWorkoutLog(); return; }
   if (action === 'cancel-edit') { cancelEditLog(); return; }
   if (action === 'edit-log') { startEditLog(target.dataset.id); return; }
@@ -1627,6 +1921,18 @@ document.addEventListener('click', (event) => {
   if (action === 'export-json') { exportLogsAsJson(); return; }
   if (action === 'import-json') { importLogsFromJson(); return; }
   if (action === 'toggle-paste-import') { state.showPasteImport = !state.showPasteImport; render(); return; }
+  if (action === 'save-session-as-plan') { saveSessionAsPlanDay(target.dataset.datekey); return; }
+  if (action === 'toggle-paste-plan') { state.showPastePlan = !state.showPastePlan; render(); return; }
+  if (action === 'set-bar-weight') {
+    state.form.barWeight = target.dataset.weight;
+    document.querySelectorAll('.bar-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.weight === state.form.barWeight);
+    });
+    const container = document.getElementById('plateResult');
+    if (container) container.innerHTML = renderPlateResult();
+    return;
+  }
+  if (action === 'import-plan-paste') { importPlanFromPaste(); return; }
   if (action === 'import-paste') { importFromPaste(); return; }
   if (action === 'skip-timer') { stopRestTimer(); return; }
   if (action === 'install-app') { maybeInstallApp(); return; }
@@ -1646,6 +1952,7 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'clear-stats-exercise') { state.statsProgressExercise = null; render(); return; }
   if (action === 'dismiss-welcome') { dismissWelcome(); return; }
+  if (action === 'toggle-welcome-features') { state.showWelcomeFeatures = !state.showWelcomeFeatures; render(); return; }
 });
 
 window.addEventListener('beforeinstallprompt', (event) => {

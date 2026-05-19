@@ -566,10 +566,30 @@ button, input, textarea, select {
   color: var(--text3);
 }
 
+.session-head-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .session-volume-label {
   font-size: 0.72rem;
   color: var(--text3);
 }
+
+.session-plan-btn {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--blue);
+  background: var(--blue-bg);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 120ms;
+}
+
+.session-plan-btn:active { opacity: 0.55; }
 
 .session-entries {
   background: var(--surface);
@@ -589,6 +609,44 @@ button, input, textarea, select {
 .hist-row:last-child { border-bottom: none; }
 
 .hist-left { flex: 1; min-width: 0; }
+
+.hist-exercise-group {
+  border-bottom: 1px solid var(--sep);
+}
+
+.hist-exercise-group:last-child { border-bottom: none; }
+
+.hist-exercise-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.7rem 1rem 0.3rem;
+  gap: 0.5rem;
+}
+
+.hist-ex-summary {
+  font-size: 0.73rem;
+  color: var(--text3);
+  flex-shrink: 0;
+}
+
+.hist-set-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 1rem 0.35rem 1.4rem;
+  border-top: 1px solid var(--sep);
+}
+
+.hist-set-row:last-child { padding-bottom: 0.6rem; }
+
+.hist-set-left { flex: 1; min-width: 0; }
+
+.hist-set-stats {
+  font-size: 0.8rem;
+  color: var(--text2);
+}
 
 .hist-name {
   font-size: 0.92rem;
@@ -628,6 +686,49 @@ button, input, textarea, select {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   white-space: nowrap;
+}
+
+.drop-badge {
+  background: var(--blue-bg);
+  color: var(--blue);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.drop-arrow {
+  color: var(--text3);
+}
+
+.drop-toggle-row {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.drop-toggle-btn {
+  background: var(--surface2);
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+
+.drop-toggle-btn.active {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.drop-divider {
+  height: 1px;
+  background: var(--sep);
+  margin: 0.1rem 0;
 }
 
 .icon-btn {
@@ -1403,6 +1504,90 @@ button, input, textarea, select {
   color: var(--text2);
 }
 
+.orm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--sep);
+}
+
+.orm-label {
+  font-size: 0.78rem;
+  color: var(--text2);
+}
+
+.orm-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--orange);
+}
+
+.plate-calc-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.plate-weight-input {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.95rem;
+  width: 100%;
+}
+
+.bar-btns {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.bar-btn {
+  flex: 1;
+  background: var(--surface2);
+  border-radius: 999px;
+  padding: 0.35rem 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text2);
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+  text-align: center;
+}
+
+.bar-btn.active {
+  background: var(--orange-bg);
+  color: var(--orange);
+}
+
+.plate-result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--sep);
+}
+
+.plate-result-label {
+  font-size: 0.78rem;
+  color: var(--text2);
+}
+
+.plate-result-plates {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.plate-hint {
+  margin-top: 0.6rem;
+  font-size: 0.78rem;
+  color: var(--text3);
+}
+
 .chart-empty {
   padding: 2rem 0;
   text-align: center;
@@ -1485,6 +1670,52 @@ button, input, textarea, select {
 .welcome-btn:active {
   opacity: 0.8;
   transform: scale(0.98);
+}
+
+.welcome-features-btn {
+  width: 100%;
+  background: none;
+  color: var(--text2);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.5rem 0;
+  cursor: pointer;
+  text-align: center;
+  margin-bottom: 0.25rem;
+}
+
+.feature-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.feature-group-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text3);
+  margin-bottom: 0.3rem;
+}
+
+.feature-item {
+  font-size: 0.82rem;
+  color: var(--text2);
+  line-height: 1.6;
+}
+
+.features-card {
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  padding: 1rem 1.1rem;
+}
+
+.features-card-title {
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.85rem;
 }
 
 /* ===== STATS TAB ===== */
