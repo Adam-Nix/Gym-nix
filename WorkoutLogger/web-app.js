@@ -717,6 +717,7 @@ function exportLogsAsJson() {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+  showError('✓ Backup downloaded successfully!');
 }
 
 function importLogsFromJson() {
@@ -1008,6 +1009,7 @@ function renderDayCardEdit(day, dayIndex) {
 
 function renderPlan(stats) {
   const editMode = state.planEditMode;
+  const isNewUser = stats.totalEntries === 0;
   return `
     <div class="page-header">
       <div class="plan-header-row">
@@ -1020,6 +1022,14 @@ function renderPlan(stats) {
           : `<button class="plan-edit-btn" data-action="start-plan-edit">Edit Plan</button>`}
       </div>
     </div>
+
+    ${isNewUser ? `
+      <div class="welcome-card">
+        <div class="welcome-icon">🏋️</div>
+        <div class="welcome-title">Welcome to Workout Logger</div>
+        <div class="welcome-text">Start by exploring the default workout plan, or customize it to match your routine. Then head to the Log tab to begin tracking your sessions.</div>
+      </div>
+    ` : ''}
 
     ${!editMode ? `
       <div class="stats-row">
