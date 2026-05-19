@@ -1326,8 +1326,7 @@ function renderWelcomeCard() {
       <div class="welcome-card">
         <div class="welcome-title">Just Lift</div>
         <div class="welcome-body">
-          <p>My name is Adam. I built this app because I couldn't find a simple, straightforward gym tracker that didn't come with subscriptions, accounts, or gimmicks — so I made one.</p>
-          <p>No account. No subscription. No ads.</p>
+          <p>Hi, my name is Adam. I study tech and I just got into the gym. I couldn't find a good way to track my progress, so I decided to make this app. Start by exploring the default workout plan, or customize it to match your routine. Then head to the Log tab to begin tracking your sessions.</p>
         </div>
         <button class="welcome-features-btn" data-action="toggle-welcome-features">${state.showWelcomeFeatures ? 'Hide features ↑' : 'See what\'s inside ↓'}</button>
         ${state.showWelcomeFeatures ? renderFeatureList() : ''}
