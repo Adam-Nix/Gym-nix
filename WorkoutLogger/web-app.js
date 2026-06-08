@@ -236,6 +236,7 @@ const state = {
   showWelcome: false,
   showPasteImport: false,
   showPastePlan: false,
+  showExportMenu: false,
   showWelcomeFeatures: false,
   customExercises: [],
   toastMessage: null,
@@ -601,8 +602,9 @@ function getExerciseComparison() {
   if (history.length === 0) return { name: match.name, latest: null, best: null };
   const latest = history[0];
   const best = history.reduce((top, item) => {
-    if (item.weight_kg == null) return top;
-    if (!top || item.weight_kg > top.weight_kg) return item;
+    const e1rm = estimateOneRepMax(item.weight_kg, item.reps);
+    if (e1rm == null) return top;
+    if (!top || e1rm > top._e1rm) return { ...item, _e1rm: e1rm };
     return top;
   }, null);
   return { name: match.name, latest, best };
@@ -626,22 +628,36 @@ function getGroupedSessions() {
   return [...groups.values()];
 }
 
+// Estimated one-rep max (Epley). A set of 10kg×10 (≈13.3kg e1RM) beats
+// 11kg×1 (≈11.4kg e1RM), so PRs reflect real strength, not just top weight.
+function estimateOneRepMax(weightKg, reps) {
+  if (weightKg == null || weightKg <= 0) return null;
+  const r = reps == null ? 1 : reps;
+  if (!Number.isFinite(r) || r < 1) return null;
+  if (r === 1) return weightKg;
+  return weightKg * (1 + r / 30);
+}
+
+// Map of exercise name -> best estimated 1RM achieved.
 function getPersonalBestsByExercise() {
   const pbs = new Map();
   for (const log of state.logs) {
-    if (log.weight_kg != null) {
-      const current = pbs.get(log.exercise_name) ?? 0;
-      if (log.weight_kg >= current) pbs.set(log.exercise_name, log.weight_kg);
-    }
+    const e1rm = estimateOneRepMax(log.weight_kg, log.reps);
+    if (e1rm == null) continue;
+    const current = pbs.get(log.exercise_name) ?? 0;
+    if (e1rm > current) pbs.set(log.exercise_name, e1rm);
   }
   return pbs;
 }
 
-function isNewPersonalBest(exerciseName, weightKg) {
-  if (!weightKg) return false;
+// A set is a PR when its estimated 1RM beats every prior set of that exercise.
+function isNewPersonalBest(exerciseName, weightKg, reps) {
+  const e1rm = estimateOneRepMax(weightKg, reps);
+  if (e1rm == null) return false;
   const history = state.logs.filter((l) => l.exercise_name === exerciseName && l.weight_kg != null);
   if (history.length === 0) return false;
-  return weightKg > Math.max(...history.map((l) => l.weight_kg));
+  const bestPrior = Math.max(...history.map((l) => estimateOneRepMax(l.weight_kg, l.reps) ?? 0));
+  return e1rm > bestPrior + 1e-9;
 }
 
 // ===== ACTIONS =====
@@ -721,7 +737,7 @@ function addWorkoutLog() {
     return;
   }
 
-  const isPR = isNewPersonalBest(exerciseName, parsedWeight);
+  const isPR = isNewPersonalBest(exerciseName, parsedWeight, parsedReps);
   state.logs.unshift({
     id: generateId(),
     exercise_name: exerciseName,
@@ -799,7 +815,9 @@ function quickLogEntry(id) {
 }
 
 function parseTextImport(rawText) {
-  const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0 && !l.startsWith('#'));
+  // Strip inline "# ..." comments too, so our own .txt exports (which annotate
+  // notes/drop sets after a #) re-import cleanly without losing the date.
+  const lines = rawText.split('\n').map(l => l.replace(/#.*$/, '').trim()).filter(l => l.length > 0);
   const entries = [];
   const skipped = [];
 
@@ -860,19 +878,71 @@ function importFromPaste() {
   alert(`Imported ${toAdd.length} entr${toAdd.length === 1 ? 'y' : 'ies'}${note}.`);
 }
 
-function exportLogsAsJson() {
-  if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
-  showToast('Your data is downloading…');
-  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+function downloadFile(contents, mimeType, extension) {
+  const blob = new Blob([contents], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `just-lift-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `just-lift-backup-${new Date().toISOString().slice(0, 10)}.${extension}`;
   document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function exportLogsAsJson() {
+  if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
+  state.showExportMenu = false;
+  showToast('Downloading JSON backup…');
+  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs };
+  downloadFile(JSON.stringify(payload, null, 2), 'application/json', 'json');
+}
+
+// Plain-text export. Lines are CSV in the same shape parseTextImport() reads,
+// so a .txt export can be re-imported via "Import from text" without errors.
+function exportLogsAsText() {
+  if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
+  state.showExportMenu = false;
+  showToast('Downloading text backup…');
+
+  const fmtDate = (iso) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  };
+
+  const lines = [
+    '# Just Lift workout export',
+    `# Generated ${new Date().toLocaleString()}`,
+    '# Format: Exercise, weight(kg), reps, sets, DD/MM/YYYY',
+    '# Re-import these lines via History → Import from text.',
+    '',
+  ];
+
+  // Oldest first reads more naturally in a text log.
+  const ordered = [...state.logs].sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
+  let lastDay = '';
+  for (const log of ordered) {
+    const day = fmtDate(log.logged_at);
+    if (day !== lastDay) { lines.push(`# ${formatSessionDate(log.logged_at)} (${day})`); lastDay = day; }
+    const parts = [
+      log.exercise_name,
+      log.weight_kg != null ? log.weight_kg : '',
+      log.reps != null ? log.reps : '',
+      log.set_count != null ? log.set_count : 1,
+      day,
+    ];
+    let line = parts.join(', ');
+    const extras = [];
+    if (log.drop_weight_kg != null || log.drop_reps != null) {
+      extras.push(`drop ${log.drop_weight_kg ?? '–'}kg × ${log.drop_reps ?? '–'}`);
+    }
+    if (log.note) extras.push(log.note);
+    if (extras.length) line += `   # ${extras.join(' · ')}`;
+    lines.push(line);
+  }
+
+  downloadFile(lines.join('\n'), 'text/plain', 'txt');
 }
 
 function importLogsFromJson() {
@@ -1104,38 +1174,6 @@ function updateBottomNav() {
 
 // ===== PROGRESS CHARTS =====
 
-function buildLineChart(sessions, color, keyFn) {
-  const weights = sessions.map(keyFn);
-  const minW = Math.min(...weights);
-  const maxW = Math.max(...weights);
-  const range = maxW - minW || 1;
-  const W = 280, H = 90, PX = 12, PY = 16;
-  const plotW = W - PX * 2;
-  const plotH = H - PY * 2;
-
-  const coords = sessions.map((s, i) => ({
-    x: PX + (i / (sessions.length - 1)) * plotW,
-    y: PY + (1 - (keyFn(s) - minW) / range) * plotH,
-    val: keyFn(s),
-    raw: s,
-  }));
-
-  const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const last = coords[coords.length - 1];
-
-  return { coords, polyPts, last, minW, maxW, W, H };
-}
-
-function getBest1RM(exerciseName) {
-  let best = 0;
-  for (const log of state.logs) {
-    if (log.exercise_name !== exerciseName || !log.weight_kg || !log.reps || log.reps < 1) continue;
-    const est = log.weight_kg * (1 + log.reps / 30);
-    if (est > best) best = est;
-  }
-  return best > 0 ? Math.round(best) : null;
-}
-
 function getSessionDuration(entries) {
   if (entries.length < 2) return null;
   const times = entries.map(e => new Date(e.logged_at).getTime());
@@ -1215,58 +1253,65 @@ function renderWeeklyVolumeChart() {
     </div>`;
 }
 
-function renderProgressChart(exerciseName) {
-  const sorted = state.logs
-    .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
-    .slice()
-    .sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
+// Richer line chart: a value label on every point, native hover/long-press
+// tooltips, and faint min/max gridlines for contrast.
+// `points` = [{ val, label, tooltip }]. Returns an <svg> string.
+function renderPointLineChart(points, accent) {
+  const vals = points.map(p => p.val);
+  const minV = Math.min(...vals);
+  const maxV = Math.max(...vals);
+  const range = maxV - minV || 1;
+  const W = 280, H = 124, PX = 16, PT = 26, PB = 22;
+  const plotW = W - PX * 2;
+  const plotH = H - PT - PB;
+  const n = points.length;
 
-  if (sorted.length === 0) return '<div class="chart-empty">No weight data logged yet</div>';
+  const coords = points.map((p, i) => ({
+    x: PX + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW),
+    y: PT + (1 - (p.val - minV) / range) * plotH,
+    ...p,
+  }));
 
-  const sessionMap = new Map();
-  for (const log of sorted) {
-    const d = new Date(log.logged_at);
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const current = sessionMap.get(key);
-    if (!current || log.weight_kg > current.weight) {
-      sessionMap.set(key, { date: log.logged_at, weight: log.weight_kg });
-    }
-  }
+  const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const gridTop = PT.toFixed(1);
+  const gridBot = (PT + plotH).toFixed(1);
 
-  const sessions = [...sessionMap.values()].slice(-15);
-  if (sessions.length < 2) {
-    return `<div class="chart-empty">Only 1 session — ${sessions[0]?.weight ?? '–'} kg. Log more to see a trend.</div>`;
-  }
+  const circles = coords.map((c, i) => {
+    const isLast = i === n - 1;
+    return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? accent : 'var(--surface3)'}" stroke="${accent}" stroke-width="1.5"><title>${escapeHtml(c.tooltip)}</title></circle>`;
+  }).join('');
 
-  const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sessions, 'var(--blue)', s => s.weight);
+  // Stagger labels above/below the line so neighbours are less likely to overlap.
+  const labels = coords.map((c, i) => {
+    const above = i % 2 === 0;
+    let ly = above ? c.y - 8 : c.y + 14;
+    ly = Math.min(H - 4, Math.max(9, ly));
+    return `<text x="${c.x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" class="chart-pt-label" style="fill:${accent}">${escapeHtml(c.label)}</text>`;
+  }).join('');
 
   return `
-    <div class="chart-wrap">
-      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
-        <polyline points="${polyPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"/>`).join('')}
-        <text x="${last.x.toFixed(1)}" y="${Math.max(H*0.18 - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label">${last.val}kg</text>
-      </svg>
-      <div class="chart-meta">
-        <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} kg · ${sessions.length} sessions</span>
-        <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
-      </div>
-    </div>`;
+    <svg viewBox="0 0 ${W} ${H}" class="progress-chart" role="img">
+      <line x1="${PX}" y1="${gridTop}" x2="${W - PX}" y2="${gridTop}" class="chart-grid"/>
+      <line x1="${PX}" y1="${gridBot}" x2="${W - PX}" y2="${gridBot}" class="chart-grid"/>
+      <polyline points="${polyPts}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${circles}
+      ${labels}
+    </svg>`;
 }
-
 
 function renderBodyWeightChart(entries) {
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-  const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sorted, 'var(--green)', e => e.kg);
+  const minW = Math.min(...sorted.map(e => e.kg));
+  const maxW = Math.max(...sorted.map(e => e.kg));
+  const points = sorted.map(e => ({
+    val: e.kg,
+    label: `${e.kg}`,
+    tooltip: `${formatShortDate(e.date)}: ${e.kg} kg`,
+  }));
 
   return `
     <div class="chart-wrap">
-      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
-        <polyline points="${polyPts}" fill="none" stroke="var(--green)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--green)' : 'var(--surface3)'}" stroke="var(--green)" stroke-width="1.5"/>`).join('')}
-        <text x="${last.x.toFixed(1)}" y="${Math.max(H*0.18 - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label" style="fill:var(--green)">${last.val}kg</text>
-      </svg>
+      ${renderPointLineChart(points, 'var(--green)')}
       <div class="chart-meta">
         <span>${escapeHtml(formatShortDate(sorted[0].date))}</span>
         <span class="chart-range">${minW}–${maxW} kg · ${sorted.length} entries</span>
@@ -1276,44 +1321,62 @@ function renderBodyWeightChart(entries) {
 }
 
 function renderExerciseProgressChart(exerciseName) {
-  const sorted = state.logs
+  const logs = state.logs
     .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
     .slice()
     .sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
 
-  if (sorted.length === 0) return '<div class="chart-empty">No weight data logged yet for this exercise.</div>';
+  if (logs.length === 0) return '<div class="chart-empty">No weight data logged yet for this exercise.</div>';
 
+  // One point per day: the set with the best estimated 1RM that day, so the
+  // trend tracks real strength rather than whichever set happened to be heaviest.
   const sessionMap = new Map();
-  for (const log of sorted) {
+  for (const log of logs) {
     const d = new Date(log.logged_at);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const e1rm = estimateOneRepMax(log.weight_kg, log.reps) ?? log.weight_kg;
     const current = sessionMap.get(key);
-    if (!current || log.weight_kg > current.weight) {
-      sessionMap.set(key, { date: log.logged_at, weight: log.weight_kg });
+    if (!current || e1rm > current.e1rm) {
+      sessionMap.set(key, { date: log.logged_at, weight: log.weight_kg, reps: log.reps, e1rm });
     }
   }
 
   const sessions = [...sessionMap.values()].slice(-12);
   if (sessions.length < 2) {
-    return `<div class="chart-empty">Only 1 session — ${sessions[0]?.weight ?? '–'} kg. Log more to see a trend.</div>`;
+    const only = sessions[0];
+    return `<div class="chart-empty">Only 1 session — ${only ? `${only.weight} kg × ${only.reps ?? '–'} reps` : '–'}. Log more to see a trend.</div>`;
   }
 
-  const { coords, polyPts, last, minW, maxW, W, H } = buildLineChart(sessions, 'var(--blue)', s => s.weight);
+  const minW = Math.min(...sessions.map(s => s.weight));
+  const maxW = Math.max(...sessions.map(s => s.weight));
+  const points = sessions.map(s => ({
+    val: s.weight,
+    label: `${s.weight}`,
+    tooltip: `${formatSessionDate(s.date)}: ${s.weight} kg × ${s.reps ?? '–'} reps · est. 1RM ${Math.round(s.e1rm)} kg`,
+  }));
 
-  const orm = getBest1RM(exerciseName);
+  const firstE = sessions[0].e1rm;
+  const lastE = sessions[sessions.length - 1].e1rm;
+  const bestE = Math.round(Math.max(...sessions.map(s => s.e1rm)));
+  const delta = Math.round(lastE - firstE);
+  const trendClass = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
+  const trendStr = delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} kg`;
+
   return `
     <div class="chart-wrap">
-      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">
-        <polyline points="${polyPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        ${coords.map((c, i) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${i === coords.length-1 ? 4 : 3}" fill="${i === coords.length-1 ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"/>`).join('')}
-        <text x="${last.x.toFixed(1)}" y="${Math.max(H*0.18 - 3, last.y - 7).toFixed(1)}" text-anchor="middle" class="chart-label">${last.val}kg</text>
-      </svg>
+      ${renderPointLineChart(points, 'var(--blue)')}
       <div class="chart-meta">
         <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
         <span class="chart-range">${minW}–${maxW} kg · ${sessions.length} sessions</span>
         <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
       </div>
-      ${orm ? `<div class="orm-row"><span class="orm-label">Est. 1RM</span><span class="orm-value">${orm} kg</span></div>` : ''}
+      <div class="orm-row">
+        <span class="orm-label">Est. 1RM</span>
+        <span class="orm-right">
+          <span class="orm-trend ${trendClass}">${trendStr}</span>
+          <span class="orm-value">${bestE} kg</span>
+        </span>
+      </div>
     </div>`;
 }
 
@@ -1473,7 +1536,8 @@ function renderLog(comparison) {
   const suggestions = getSuggestions();
   const isEditing = !!state.editingLogId;
   const lastStr = comparison?.latest ? `${comparison.latest.weight_kg ?? '–'} kg × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
-  const bestStr = comparison?.best ? `${comparison.best.weight_kg} kg` : '–';
+  const bestStr = comparison?.best ? `${Math.round(comparison.best._e1rm)} kg` : '–';
+  const bestSub = comparison?.best ? `${comparison.best.weight_kg} kg × ${comparison.best.reps ?? 1} reps` : '';
 
   return `
     <div class="page-header">
@@ -1496,7 +1560,7 @@ function renderLog(comparison) {
       ${comparison ? `
         <div class="perf-card">
           <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
-          <div><div class="perf-label">Personal best</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div></div>
+          <div><div class="perf-label">Best · est. 1RM</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div>${bestSub ? `<div class="perf-sub">${escapeHtml(bestSub)}</div>` : ''}</div>
         </div>` : ''}
       <div class="input-card">
         <div class="input-row"><span class="input-row-label">Weight kg</span><input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. 100" /></div>
@@ -1526,10 +1590,21 @@ function renderHistory(stats) {
       ${stats.personalBest ? `<div class="page-subtitle">Top lift: ${escapeHtml(stats.personalBest.exercise_name)} ${stats.personalBest.weight_kg} kg</div>` : ''}
     </div>
     <div class="history-actions">
-      <button class="ghost-btn" data-action="export-json">Export as JSON</button>
-      <button class="ghost-btn" data-action="import-json">Import JSON backup</button>
+      <button class="ghost-btn${state.showExportMenu ? ' active' : ''}" data-action="toggle-export-menu">Export ${state.showExportMenu ? '▴' : '▾'}</button>
+      <button class="ghost-btn" data-action="import-json">Import backup</button>
     </div>
-    <div class="backup-hint">Backups are .json files — only files exported from this app can be imported</div>
+    ${state.showExportMenu ? `
+      <div class="export-menu">
+        <button class="export-option" data-action="export-txt">
+          <span class="export-option-title">Plain text (.txt)</span>
+          <span class="export-option-sub">Readable — re-importable via "Import from text"</span>
+        </button>
+        <button class="export-option" data-action="export-json">
+          <span class="export-option-title">JSON (.json)</span>
+          <span class="export-option-sub">Complete backup — restore via "Import backup"</span>
+        </button>
+      </div>` : ''}
+    <div class="backup-hint">Only files exported from this app can be imported back in.</div>
     <div class="paste-import-wrap">
       <button class="ghost-btn" data-action="toggle-paste-import">${state.showPasteImport ? 'Cancel text import' : 'Import from text'}</button>
       ${state.showPasteImport ? `
@@ -1580,7 +1655,8 @@ function renderHistory(stats) {
                       <span class="hist-ex-summary">${totalSets} set${totalSets === 1 ? '' : 's'}</span>
                     </div>
                     ${entries.map((entry) => {
-                      const isPB = entry.weight_kg != null && entry.weight_kg >= (pbs.get(entry.exercise_name) ?? -1);
+                      const entryE1rm = estimateOneRepMax(entry.weight_kg, entry.reps);
+                      const isPB = entryE1rm != null && entryE1rm >= (pbs.get(entry.exercise_name) ?? Infinity) - 1e-9;
                       return `
                       <div class="hist-set-row">
                         <div class="hist-set-left">
@@ -1922,8 +1998,10 @@ document.addEventListener('click', (event) => {
   if (action === 'quick-log') { quickLogEntry(target.dataset.id); return; }
   if (action === 'delete-log') { deleteLog(target.dataset.id); return; }
   if (action === 'undo-delete') { undoDelete(); return; }
-  if (action === 'export-json') { exportLogsAsJson(); return; }
-  if (action === 'import-json') { importLogsFromJson(); return; }
+  if (action === 'toggle-export-menu') { state.showExportMenu = !state.showExportMenu; render(); return; }
+  if (action === 'export-json') { exportLogsAsJson(); render(); return; }
+  if (action === 'export-txt') { exportLogsAsText(); render(); return; }
+  if (action === 'import-json') { state.showExportMenu = false; importLogsFromJson(); return; }
   if (action === 'toggle-paste-import') { state.showPasteImport = !state.showPasteImport; render(); return; }
   if (action === 'save-session-as-plan') { saveSessionAsPlanDay(target.dataset.datekey); return; }
   if (action === 'toggle-paste-plan') { state.showPastePlan = !state.showPastePlan; render(); return; }

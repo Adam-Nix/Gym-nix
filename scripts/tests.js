@@ -126,29 +126,6 @@ function formatShortDate(dateStr) {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-// --- buildLineChart ---
-function buildLineChart(sessions, color, keyFn) {
-  const weights = sessions.map(keyFn);
-  const minW = Math.min(...weights);
-  const maxW = Math.max(...weights);
-  const range = maxW - minW || 1;
-  const W = 280, H = 90, PX = 12, PY = 16;
-  const plotW = W - PX * 2;
-  const plotH = H - PY * 2;
-
-  const coords = sessions.map((s, i) => ({
-    x: PX + (i / (sessions.length - 1)) * plotW,
-    y: PY + (1 - (keyFn(s) - minW) / range) * plotH,
-    val: keyFn(s),
-    raw: s,
-  }));
-
-  const polyPts = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-  const last = coords[coords.length - 1];
-
-  return { coords, polyPts, last, minW, maxW, W, H };
-}
-
 // --- Streak calculation ---
 function getWorkoutStreak(logs) {
   if (logs.length === 0) return 0;
@@ -178,21 +155,31 @@ function getWorkoutStreak(logs) {
   return streak;
 }
 
-// --- Personal best detection ---
-function isNewPersonalBest(logs, exerciseName, weightKg) {
-  if (!weightKg) return false;
+// --- Estimated 1RM (Epley) + personal best detection ---
+function estimateOneRepMax(weightKg, reps) {
+  if (weightKg == null || weightKg <= 0) return null;
+  const r = reps == null ? 1 : reps;
+  if (!Number.isFinite(r) || r < 1) return null;
+  if (r === 1) return weightKg;
+  return weightKg * (1 + r / 30);
+}
+
+function isNewPersonalBest(logs, exerciseName, weightKg, reps) {
+  const e1rm = estimateOneRepMax(weightKg, reps);
+  if (e1rm == null) return false;
   const history = logs.filter((l) => l.exercise_name === exerciseName && l.weight_kg != null);
   if (history.length === 0) return false;
-  return weightKg > Math.max(...history.map((l) => l.weight_kg));
+  const bestPrior = Math.max(...history.map((l) => estimateOneRepMax(l.weight_kg, l.reps) ?? 0));
+  return e1rm > bestPrior + 1e-9;
 }
 
 function getPersonalBestsByExercise(logs) {
   const pbs = new Map();
   for (const log of logs) {
-    if (log.weight_kg != null) {
-      const current = pbs.get(log.exercise_name) ?? 0;
-      if (log.weight_kg >= current) pbs.set(log.exercise_name, log.weight_kg);
-    }
+    const e1rm = estimateOneRepMax(log.weight_kg, log.reps);
+    if (e1rm == null) continue;
+    const current = pbs.get(log.exercise_name) ?? 0;
+    if (e1rm > current) pbs.set(log.exercise_name, e1rm);
   }
   return pbs;
 }
@@ -400,52 +387,6 @@ group('formatShortDate — short date display', () => {
   });
 });
 
-group('buildLineChart — SVG chart coords', () => {
-  test('two points: first x at left edge', () => {
-    const sessions = [{ weight: 50 }, { weight: 60 }];
-    const { coords } = buildLineChart(sessions, 'blue', s => s.weight);
-    eq(coords[0].x, 12); // PX = 12
-  });
-  test('two points: last x at right edge', () => {
-    const sessions = [{ weight: 50 }, { weight: 60 }];
-    const { coords, W } = buildLineChart(sessions, 'blue', s => s.weight);
-    eq(coords[1].x, W - 12); // W - PX = 280 - 12 = 268
-  });
-  test('all same weight: range defaults to 1 (no NaN)', () => {
-    const sessions = [{ weight: 100 }, { weight: 100 }, { weight: 100 }];
-    const { coords, minW, maxW } = buildLineChart(sessions, 'blue', s => s.weight);
-    ok(coords.every(c => !Number.isNaN(c.y)), 'all y coords should be numbers');
-    eq(minW, 100);
-    eq(maxW, 100);
-  });
-  test('increasing weights: top coord has lower y', () => {
-    const sessions = [{ weight: 50 }, { weight: 100 }];
-    const { coords } = buildLineChart(sessions, 'blue', s => s.weight);
-    ok(coords[1].y < coords[0].y, 'heavier weight should have lower y (higher on chart)');
-  });
-  test('returns correct min/max', () => {
-    const sessions = [{ weight: 40 }, { weight: 80 }, { weight: 60 }];
-    const { minW, maxW } = buildLineChart(sessions, 'blue', s => s.weight);
-    eq(minW, 40);
-    eq(maxW, 80);
-  });
-  test('polyPts is non-empty string', () => {
-    const sessions = [{ weight: 50 }, { weight: 60 }];
-    const { polyPts } = buildLineChart(sessions, 'blue', s => s.weight);
-    ok(typeof polyPts === 'string' && polyPts.length > 0);
-  });
-  test('last coord matches final session', () => {
-    const sessions = [{ weight: 50 }, { weight: 75 }];
-    const { last } = buildLineChart(sessions, 'blue', s => s.weight);
-    eq(last.val, 75);
-  });
-  test('15 sessions produces 15 coords', () => {
-    const sessions = Array.from({ length: 15 }, (_, i) => ({ weight: 50 + i }));
-    const { coords } = buildLineChart(sessions, 'blue', s => s.weight);
-    eq(coords.length, 15);
-  });
-});
-
 group('getWorkoutStreak — streak counting', () => {
   test('empty logs → 0', () => eq(getWorkoutStreak([]), 0));
   test('one log today → 1', () => {
@@ -484,62 +425,75 @@ group('getWorkoutStreak — streak counting', () => {
   });
 });
 
-group('isNewPersonalBest — PR detection', () => {
+group('estimateOneRepMax — Epley 1RM estimate', () => {
+  test('1 rep returns the weight itself', () => eq(estimateOneRepMax(100, 1), 100));
+  test('higher reps give a higher estimate', () => {
+    ok(estimateOneRepMax(100, 10) > estimateOneRepMax(100, 1));
+  });
+  test('10kg×10 beats 11kg×1 (the reported bug)', () => {
+    ok(estimateOneRepMax(10, 10) > estimateOneRepMax(11, 1));
+  });
+  test('null weight → null', () => eq(estimateOneRepMax(null, 5), null));
+  test('zero weight → null', () => eq(estimateOneRepMax(0, 5), null));
+  test('null reps treated as a single rep', () => eq(estimateOneRepMax(80, null), 80));
+  test('reps below 1 → null', () => eq(estimateOneRepMax(80, 0), null));
+});
+
+group('isNewPersonalBest — e1RM-based PR detection', () => {
   const logs = [
-    makeLog({ exercise_name: 'Bench Press', weight_kg: 80 }),
-    makeLog({ exercise_name: 'Bench Press', weight_kg: 90 }),
-    makeLog({ exercise_name: 'Bench Press', weight_kg: 100 }),
+    makeLog({ exercise_name: 'Bench Press', weight_kg: 100, reps: 5 }), // e1RM ≈ 116.7
   ];
 
-  test('weight strictly greater than all previous → true', () => {
-    ok(isNewPersonalBest(logs, 'Bench Press', 101));
+  test('heavier single rep that beats e1RM → true', () => {
+    ok(isNewPersonalBest(logs, 'Bench Press', 120, 1)); // 120 > 116.7
   });
-  test('weight equal to best → false (not strictly greater)', () => {
-    notOk(isNewPersonalBest(logs, 'Bench Press', 100));
+  test('heavier single rep that does NOT beat e1RM → false', () => {
+    notOk(isNewPersonalBest(logs, 'Bench Press', 110, 1)); // 110 < 116.7
   });
-  test('weight below best → false', () => {
-    notOk(isNewPersonalBest(logs, 'Bench Press', 95));
+  test('more reps at the same weight can be a PR', () => {
+    ok(isNewPersonalBest(logs, 'Bench Press', 100, 8)); // ≈126.7 > 116.7
   });
-  test('no prior history → false (needs prior entries to compare)', () => {
-    notOk(isNewPersonalBest([], 'Bench Press', 100));
+  test('11kg×1 is NOT a PR over 10kg×10', () => {
+    const base = [makeLog({ exercise_name: 'Curl', weight_kg: 10, reps: 10 })]; // ≈13.3
+    notOk(isNewPersonalBest(base, 'Curl', 11, 1)); // 11 < 13.3
+  });
+  test('no prior history → false', () => {
+    notOk(isNewPersonalBest([], 'Bench Press', 100, 5));
   });
   test('zero or null weight → false', () => {
-    notOk(isNewPersonalBest(logs, 'Bench Press', 0));
-    notOk(isNewPersonalBest(logs, 'Bench Press', null));
+    notOk(isNewPersonalBest(logs, 'Bench Press', 0, 5));
+    notOk(isNewPersonalBest(logs, 'Bench Press', null, 5));
   });
-  test('different exercise uses correct history', () => {
+  test('different exercise uses its own history', () => {
     const mixedLogs = [
-      makeLog({ exercise_name: 'Squats', weight_kg: 120 }),
-      makeLog({ exercise_name: 'Bench Press', weight_kg: 80 }),
+      makeLog({ exercise_name: 'Squats', weight_kg: 120, reps: 5 }),
+      makeLog({ exercise_name: 'Bench Press', weight_kg: 80, reps: 5 }),
     ];
-    ok(isNewPersonalBest(mixedLogs, 'Bench Press', 90), 'BP 90 > 80 is PR');
-    notOk(isNewPersonalBest(mixedLogs, 'Squats', 110), 'Squat 110 < 120 is not PR');
+    ok(isNewPersonalBest(mixedLogs, 'Bench Press', 100, 5), 'BP e1RM up is a PR');
+    notOk(isNewPersonalBest(mixedLogs, 'Squats', 120, 5), 'same Squat e1RM is not a PR');
   });
 });
 
-group('getPersonalBestsByExercise — PR map', () => {
-  test('returns map with max weight per exercise', () => {
+group('getPersonalBestsByExercise — best e1RM per exercise', () => {
+  test('returns best estimated 1RM per exercise', () => {
     const logs = [
-      makeLog({ exercise_name: 'Bench Press', weight_kg: 80 }),
-      makeLog({ exercise_name: 'Bench Press', weight_kg: 100 }),
-      makeLog({ exercise_name: 'Squats', weight_kg: 120 }),
+      makeLog({ exercise_name: 'Bench Press', weight_kg: 100, reps: 1 }), // 100
+      makeLog({ exercise_name: 'Bench Press', weight_kg: 90, reps: 8 }),  // ≈114
+      makeLog({ exercise_name: 'Squats', weight_kg: 120, reps: 1 }),      // 120
     ];
     const pbs = getPersonalBestsByExercise(logs);
-    eq(pbs.get('Bench Press'), 100);
+    ok(Math.abs(pbs.get('Bench Press') - 114) < 0.5, '90×8 e1RM beats 100×1');
     eq(pbs.get('Squats'), 120);
   });
   test('ignores null weight entries', () => {
-    const logs = [
-      makeLog({ exercise_name: 'Plank', weight_kg: null }),
-    ];
-    const pbs = getPersonalBestsByExercise(logs);
+    const pbs = getPersonalBestsByExercise([makeLog({ exercise_name: 'Plank', weight_kg: null })]);
     eq(pbs.get('Plank'), undefined);
   });
   test('empty logs → empty map', () => {
     eq(getPersonalBestsByExercise([]).size, 0);
   });
-  test('single entry → that weight as PR', () => {
-    const pbs = getPersonalBestsByExercise([makeLog({ weight_kg: 75 })]);
+  test('single entry → its e1RM', () => {
+    const pbs = getPersonalBestsByExercise([makeLog({ weight_kg: 75, reps: 1 })]);
     eq(pbs.get('Bench Press'), 75);
   });
 });
@@ -893,11 +847,11 @@ group('Edge cases — boundary & weird input handling', () => {
     eq(getWorkoutStreak(logs), 1);
   });
   test('personal best not triggered on first log (no prior history)', () => {
-    notOk(isNewPersonalBest([], 'Bench Press', 100));
+    notOk(isNewPersonalBest([], 'Bench Press', 100, 5));
   });
-  test('personal best on second log if higher', () => {
-    const logs = [makeLog({ exercise_name: 'Bench Press', weight_kg: 90 })];
-    ok(isNewPersonalBest(logs, 'Bench Press', 91));
+  test('personal best on second log if e1RM higher', () => {
+    const logs = [makeLog({ exercise_name: 'Bench Press', weight_kg: 90, reps: 8 })];
+    ok(isNewPersonalBest(logs, 'Bench Press', 91, 8));
   });
   test('grouped sessions totalVolume is zero when weight=0', () => {
     const groups = getGroupedSessions([makeLog({ weight_kg: 0, reps: 10, set_count: 3 })]);
