@@ -878,12 +878,41 @@ function importFromPaste() {
   alert(`Imported ${toAdd.length} entr${toAdd.length === 1 ? 'y' : 'ies'}${note}.`);
 }
 
-function downloadFile(contents, mimeType, extension) {
+async function downloadFile(contents, mimeType, extension) {
+  const filename = `just-lift-backup-${new Date().toISOString().slice(0, 10)}.${extension}`;
+
+  // Inside the Android WebView the <a download> + link.click() trick is a no-op:
+  // there is no browser download manager, so nothing is ever saved. When running
+  // natively we write the file with the Filesystem plugin and open the share sheet
+  // so the user can save it to Files / Drive / etc.
+  const cap = window.Capacitor;
+  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+    const { Filesystem, Share } = cap.Plugins;
+    try {
+      const { uri } = await Filesystem.writeFile({
+        path: filename,
+        data: contents,
+        directory: 'CACHE',   // Directory.Cache — shareable via Capacitor's FileProvider
+        encoding: 'utf8',     // Encoding.UTF8 — write plain text, not base64
+      });
+      await Share.share({
+        title: 'Just Lift backup',
+        url: uri,
+        dialogTitle: 'Save or share your backup',
+      });
+    } catch (err) {
+      console.error('Native export failed', err);
+      showError('Could not save the file.');
+    }
+    return;
+  }
+
+  // Browser fallback.
   const blob = new Blob([contents], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `just-lift-backup-${new Date().toISOString().slice(0, 10)}.${extension}`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();

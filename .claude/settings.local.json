@@ -1,7 +1,13 @@
 {
   "permissions": {
     "allow": [
-      "WebSearch"
+      "WebSearch",
+      "Bash(node scripts/tests.js)",
+      "Bash(node --check WorkoutLogger/web-app.js)",
+      "Bash(node -e \"require\\('fs'\\).readFileSync\\('WorkoutLogger/web-app.js','utf8'\\); new Function\\(require\\('fs'\\).readFileSync\\('WorkoutLogger/web-app.js','utf8'\\).replace\\(/import |export /g,'//'\\)\\); console.log\\('parse ok'\\)\")",
+      "Bash(node -e \"const c=require\\('fs'\\).readFileSync\\('WorkoutLogger/styles.css','utf8'\\); const o=\\(c.match\\(/{/g\\)||[]\\).length, x=\\(c.match\\(/}/g\\)||[]\\).length; console.log\\('open',o,'close',x, o===x?'OK':'MISMATCH'\\)\")",
+      "Bash(git --no-pager diff --stat)",
+      "PowerShell(java *)"
     ]
   }
 }

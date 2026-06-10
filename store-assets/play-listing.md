@@ -1,0 +1,47 @@
+# Just Lift — Google Play listing copy
+
+## Short description (max 80 chars)
+
+Log workouts fast — sets, PRs, charts. Fully offline. No accounts, no ads.
+
+(74 characters. Avoid words like "best", "top", "#1", "most popular",
+"trending", "featured" — Google flags these as store-performance keywords.)
+
+## Full description (max 4000 chars)
+
+Just Lift is a simple, fully offline workout logger. Open the app, log your
+set, get back to lifting. No account, no cloud, no subscription, no ads —
+your data stays on your phone.
+
+LOG & TRACK
+• Log sets in seconds — weight, reps, sets and notes
+• Drop sets — track weight drops within a set
+• Rest timer that starts automatically after every set
+• Automatic personal record detection based on estimated one-rep max, so a
+  hard set of 10 counts just as much as a heavy single
+
+PLANNING
+• Build multi-day workout plans and training schedules
+• Turn any past session into a plan day with one tap
+
+PROGRESS
+• Weight trend charts for every exercise
+• Estimated one-rep max (1RM) calculated from your logged sets
+• Weekly volume — total weight lifted per week
+• Body weight tracking with its own chart
+• Training streak counter for consecutive workout days
+
+TOOLS
+• Plate calculator — see exactly which plates to load on the bar
+• Custom exercises — add anything that isn't already in the list
+• Export and import — back up your training data anytime, in JSON or
+  plain text
+
+PRIVATE BY DESIGN
+Everything works without an internet connection. There is no sign-up, no
+tracking and no data collection — your training history never leaves your
+device unless you export it yourself.
+
+Whether you follow a structured program or just want a no-fuss place to
+write down your lifts, Just Lift stays out of your way and keeps the focus
+on training.

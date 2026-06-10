@@ -23,6 +23,8 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+android/app/local.properties
+android/keystore.properties
 android/app/release/
 android/app/debug/
 *.aab
