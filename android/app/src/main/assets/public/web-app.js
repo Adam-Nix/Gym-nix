@@ -892,14 +892,19 @@ async function downloadFile(contents, mimeType, extension) {
       const { uri } = await Filesystem.writeFile({
         path: filename,
         data: contents,
-        directory: 'CACHE',   // Directory.Cache — shareable via Capacitor's FileProvider
+        directory: 'DOCUMENTS',
         encoding: 'utf8',     // Encoding.UTF8 — write plain text, not base64
       });
-      await Share.share({
-        title: 'Just Lift backup',
-        url: uri,
-        dialogTitle: 'Save or share your backup',
-      });
+      showToast(`Backup saved as ${filename}. You can open it from Files or share it.`);
+      try {
+        await Share.share({
+          title: 'Just Lift backup',
+          url: uri,
+          dialogTitle: 'Save or share your backup',
+        });
+      } catch (shareErr) {
+        console.warn('Share sheet unavailable after saving backup', shareErr);
+      }
     } catch (err) {
       console.error('Native export failed', err);
       showError('Could not save the file.');
