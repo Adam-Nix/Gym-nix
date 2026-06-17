@@ -45,3 +45,10 @@ device unless you export it yourself.
 Whether you follow a structured program or just want a no-fuss place to
 write down your lifts, Just Lift stays out of your way and keeps the focus
 on training.
+
+## Privacy policy (Play Console → App content → Privacy policy)
+
+URL: http://adamnix.com/privacy
+
+Data safety form: declare "No data collected" and "No data shared" — the app
+is fully offline with no analytics, accounts or network calls.

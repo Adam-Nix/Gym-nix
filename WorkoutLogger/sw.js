@@ -1,11 +1,10 @@
-const CACHE_NAME = 'workout-logger-pwa-v4';
+const CACHE_NAME = 'workout-logger-pwa-v8';
 const APP_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './web-app.js',
   './manifest.webmanifest',
-  './icon.svg',
 ];
 
 self.addEventListener('install', (event) => {

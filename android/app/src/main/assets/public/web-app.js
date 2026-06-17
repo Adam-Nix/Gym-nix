@@ -179,13 +179,23 @@ const PLAN_KEY = 'user-plan';
 const BODY_WEIGHT_KEY = 'just-lift-bodyweight-v1';
 const WELCOMED_KEY = 'just-lift-welcomed-v1';
 const CUSTOM_EXERCISES_KEY = 'just-lift-custom-exercises-v1';
+const UNIT_KEY = 'just-lift-unit-v1';
+const LB_PER_KG = 2.2046226218;
+const PLATE_SETS = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
+const BAR_OPTIONS = { kg: ['20', '15', '10'], lb: ['45', '35', '15'] };
 const TAB = { plan: 'plan', log: 'log', history: 'history', stats: 'stats' };
 const APP_FEATURES = [
   { section: 'Log & Track', items: ['Log sets — weight, reps, sets and notes', 'Drop sets — track weight drops within a set', 'Rest timer — auto-starts after every set', 'Personal records — automatic PR detection'] },
   { section: 'Planning', items: ['Workout plans — build multi-day training schedules', 'History to plan — save any past session as a plan day'] },
-  { section: 'Progress', items: ['Exercise charts — weight trend per lift over time', '1RM estimator — estimated one-rep max from your logs', 'Weekly volume — total kg lifted per week', 'Body weight tracking — log and chart your weight', 'Streaks — consecutive training day counter'] },
+  { section: 'Progress', items: ['Exercise charts — weight trend per lift over time', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — log and chart your weight', 'Streaks — consecutive training day counter'] },
   { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
   { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
+];
+const TOUR_STEPS = [
+  { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Build multi-day workout plans, or start with the default one. Tap Start on any day to jump straight into logging.' },
+  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and hit Log Set. A rest timer starts automatically after every set.' },
+  { tab: 'History', title: 'Review your sessions', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`, text: 'Every workout is saved by date. Edit, repeat or delete entries, and export a backup of your data anytime.' },
+  { tab: 'Stats', title: 'Watch your progress', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`, text: 'Charts for every lift, estimated 1RM, weekly volume and body weight tracking — plus a plate calculator.' },
 ];
 
 const app = document.getElementById('app');
@@ -207,7 +217,7 @@ const state = {
     pasteText: '',
     pastePlanText: '',
     plateWeight: '',
-    barWeight: '20',
+    barWeight: localStorage.getItem(UNIT_KEY) === 'lb' ? '45' : '20',
     dropEnabled: false,
     dropWeightKg: '',
     dropReps: '',
@@ -234,6 +244,7 @@ const state = {
   statsProgressExercise: null,
   bodyWeightLogs: [],
   showWelcome: false,
+  onboardingStep: 0,
   showPasteImport: false,
   showPastePlan: false,
   showExportMenu: false,
@@ -241,6 +252,7 @@ const state = {
   customExercises: [],
   toastMessage: null,
   toastTimerId: null,
+  unit: localStorage.getItem(UNIT_KEY) === 'lb' ? 'lb' : 'kg',
 };
 
 // ===== CATALOG =====
@@ -444,8 +456,10 @@ function deleteCustomExercise(name) {
 }
 
 function logBodyWeight() {
-  const kg = parseFloat(state.form.bodyWeightKg);
-  if (isNaN(kg) || kg <= 0 || kg > 500) { showError('Enter a valid weight between 1 and 500 kg.'); return; }
+  const entered = parseFloat(state.form.bodyWeightKg);
+  const maxBody = state.unit === 'lb' ? 1100 : 500;
+  if (isNaN(entered) || entered <= 0 || entered > maxBody) { showError(`Enter a valid weight between 1 and ${maxBody} ${state.unit}.`); return; }
+  const kg = displayToKg(entered);
   const today = new Date().toISOString().slice(0, 10);
   const existingIdx = state.bodyWeightLogs.findIndex(e => e.date === today);
   if (existingIdx >= 0) {
@@ -468,7 +482,33 @@ function deleteBodyWeight(date) {
 function dismissWelcome() {
   localStorage.setItem(WELCOMED_KEY, '1');
   state.showWelcome = false;
+  state.onboardingStep = 0;
+  state.showWelcomeFeatures = false;
   render();
+}
+
+// ===== UNITS =====
+// All weights are stored in kg; state.unit only affects input and display.
+
+function kgToDisplay(kg) {
+  if (kg == null) return null;
+  if (state.unit !== 'lb') return kg;
+  return Math.round(kg * LB_PER_KG * 10) / 10;
+}
+
+function displayToKg(value) {
+  if (value == null) return null;
+  if (state.unit !== 'lb') return value;
+  return Math.round((value / LB_PER_KG) * 1000) / 1000;
+}
+
+function fmtWeight(kg) {
+  const v = kgToDisplay(kg);
+  return v == null ? '–' : String(Math.round(v * 10) / 10);
+}
+
+function maxWeightInput() {
+  return state.unit === 'lb' ? 2200 : 1000;
 }
 
 // ===== HELPERS =====
@@ -705,8 +745,8 @@ function addWorkoutLog() {
   if ((parsedWeight !== null && Number.isNaN(parsedWeight)) || (parsedReps !== null && Number.isNaN(parsedReps))) {
     showError('Weight and reps must be valid numbers.'); return;
   }
-  if (parsedWeight !== null && (parsedWeight < 0 || parsedWeight > 1000)) {
-    showError('Weight must be between 0 and 1000 kg.'); return;
+  if (parsedWeight !== null && (parsedWeight < 0 || parsedWeight > maxWeightInput())) {
+    showError(`Weight must be between 0 and ${maxWeightInput()} ${state.unit}.`); return;
   }
   if (parsedReps !== null && (!Number.isInteger(parsedReps) || parsedReps < 1 || parsedReps > 999)) {
     showError('Reps must be a whole number between 1 and 999.'); return;
@@ -717,17 +757,20 @@ function addWorkoutLog() {
 
   const parsedDropWeight = state.form.dropEnabled && state.form.dropWeightKg.trim() ? Number(state.form.dropWeightKg) : null;
   const parsedDropReps = state.form.dropEnabled && state.form.dropReps.trim() ? Number(state.form.dropReps) : null;
-  if (parsedDropWeight !== null && (Number.isNaN(parsedDropWeight) || parsedDropWeight < 0 || parsedDropWeight > 1000)) {
-    showError('Drop weight must be between 0 and 1000 kg.'); return;
+  if (parsedDropWeight !== null && (Number.isNaN(parsedDropWeight) || parsedDropWeight < 0 || parsedDropWeight > maxWeightInput())) {
+    showError(`Drop weight must be between 0 and ${maxWeightInput()} ${state.unit}.`); return;
   }
   if (parsedDropReps !== null && (!Number.isInteger(parsedDropReps) || parsedDropReps < 1 || parsedDropReps > 999)) {
     showError('Drop reps must be a whole number between 1 and 999.'); return;
   }
 
+  const weightKgVal = displayToKg(parsedWeight);
+  const dropWeightKgVal = displayToKg(parsedDropWeight);
+
   if (state.editingLogId) {
     state.logs = state.logs.map(l => {
       if (l.id !== state.editingLogId) return l;
-      return { ...l, exercise_name: exerciseName, weight_kg: parsedWeight, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: parsedDropWeight, drop_reps: parsedDropReps };
+      return { ...l, exercise_name: exerciseName, weight_kg: weightKgVal, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: dropWeightKgVal, drop_reps: parsedDropReps };
     });
     state.editingLogId = null;
     saveLogs().catch(err => console.error('Failed to save edit', err));
@@ -737,15 +780,15 @@ function addWorkoutLog() {
     return;
   }
 
-  const isPR = isNewPersonalBest(exerciseName, parsedWeight, parsedReps);
+  const isPR = isNewPersonalBest(exerciseName, weightKgVal, parsedReps);
   state.logs.unshift({
     id: generateId(),
     exercise_name: exerciseName,
-    weight_kg: parsedWeight,
+    weight_kg: weightKgVal,
     reps: parsedReps,
     set_count: parsedSets,
     note: state.form.note.trim() || null,
-    drop_weight_kg: parsedDropWeight,
+    drop_weight_kg: dropWeightKgVal,
     drop_reps: parsedDropReps,
     logged_at: new Date().toISOString(),
     pr: isPR,
@@ -763,12 +806,12 @@ function startEditLog(id) {
   if (!entry) return;
   state.editingLogId = id;
   state.form.exerciseName = entry.exercise_name;
-  state.form.weightKg = entry.weight_kg != null ? String(entry.weight_kg) : '';
+  state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
   state.form.note = entry.note || '';
   state.form.dropEnabled = !!(entry.drop_weight_kg != null || entry.drop_reps != null);
-  state.form.dropWeightKg = entry.drop_weight_kg != null ? String(entry.drop_weight_kg) : '';
+  state.form.dropWeightKg = entry.drop_weight_kg != null ? String(kgToDisplay(entry.drop_weight_kg)) : '';
   state.form.dropReps = entry.drop_reps != null ? String(entry.drop_reps) : '';
   state.activeTab = TAB.log;
   render();
@@ -806,7 +849,7 @@ function quickLogEntry(id) {
   const entry = state.logs.find((l) => l.id === id);
   if (!entry) return;
   state.form.exerciseName = entry.exercise_name;
-  state.form.weightKg = entry.weight_kg != null ? String(entry.weight_kg) : '';
+  state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
   state.form.note = '';
@@ -925,10 +968,10 @@ async function downloadFile(contents, mimeType, extension) {
 }
 
 function exportLogsAsJson() {
-  if (state.logs.length === 0) { showError('No workouts to export yet.'); return; }
+  if (state.logs.length === 0 && state.bodyWeightLogs.length === 0) { showError('No data to export yet.'); return; }
   state.showExportMenu = false;
   showToast('Downloading JSON backup…');
-  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs };
+  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs };
   downloadFile(JSON.stringify(payload, null, 2), 'application/json', 'json');
 }
 
@@ -982,14 +1025,32 @@ function exportLogsAsText() {
 function importLogsFromJson() {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = '.json,application/json';
+  input.accept = '.json,.txt,application/json,text/plain';
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
+      const raw = reader.result;
+
+      // Plain-text backup (.txt)
       let parsed;
-      try { parsed = JSON.parse(reader.result); } catch { showError('Could not read file — make sure it is a valid backup.'); return; }
+      try { parsed = JSON.parse(raw); } catch { /* not JSON — try plain text below */ }
+      if (!parsed) {
+        const { entries, skipped } = parseTextImport(raw);
+        if (entries.length === 0) { showError('Could not read file — make sure it is a valid backup.'); return; }
+        const existingIds = new Set(state.logs.map(l => l.id));
+        const toAdd = entries.filter(e => !existingIds.has(e.id));
+        if (toAdd.length === 0) { showError('All entries already exist.'); return; }
+        state.logs = [...state.logs, ...toAdd].sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at));
+        saveLogs().catch(() => {});
+        state.activeTab = TAB.history;
+        render();
+        const note = skipped.length > 0 ? ` (${skipped.length} lines skipped)` : '';
+        alert(`Imported ${toAdd.length} entr${toAdd.length === 1 ? 'y' : 'ies'} from text backup${note}.`);
+        return;
+      }
+
       if (parsed?.version !== 1 || !Array.isArray(parsed?.logs)) { showError('File format not recognised.'); return; }
       if (parsed.logs.length > 10000) { showError('Backup too large — max 10,000 entries.'); return; }
       const valid = parsed.logs.filter((row) => {
@@ -1022,9 +1083,21 @@ function importLogsFromJson() {
           logged_at: row.logged_at,
           pr: row.pr === true,
         }));
-      if (toAdd.length === 0) { showError('All entries in that backup already exist.'); return; }
+      if (toAdd.length === 0 && !parsed.bodyWeightLogs?.length) { showError('All entries in that backup already exist.'); return; }
       state.logs = [...state.logs, ...toAdd].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
       saveLogs().catch(() => {});
+
+      // Restore body weight logs — merge by date, backup wins on conflict
+      if (Array.isArray(parsed.bodyWeightLogs)) {
+        const validBW = parsed.bodyWeightLogs.filter(r =>
+          typeof r.date === 'string' && typeof r.kg === 'number' && Number.isFinite(r.kg) && r.kg > 0 && r.kg < 500
+        );
+        const bwMap = new Map(state.bodyWeightLogs.map(r => [r.date, r]));
+        for (const r of validBW) bwMap.set(r.date, r);
+        state.bodyWeightLogs = [...bwMap.values()].sort((a, b) => b.date.localeCompare(a.date));
+        saveBodyWeightLogs();
+      }
+
       state.activeTab = TAB.history;
       render();
       alert(`Imported ${toAdd.length} entries (${valid.length - toAdd.length} already existed).`);
@@ -1215,23 +1288,106 @@ function getSessionDuration(entries) {
   return mins >= 2 ? mins : null;
 }
 
-function getWeeklyVolume() {
-  const weeks = new Map();
+function renderWorkoutsPerWeekChart() {
+  const WEEKS = 12;
+  const W = 280, H = 116, PX = 6, PB = 20, PT = 16;
+  const plotH = H - PT - PB;
+  const baseY = PT + plotH;
+
+  // Count distinct training days per week (Mon-based)
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const dayOfWeek = (today.getDay() + 6) % 7;
+  const gridStart = new Date(today);
+  gridStart.setDate(today.getDate() - dayOfWeek - (WEEKS - 1) * 7);
+
+  const trainedDays = new Set();
   for (const log of state.logs) {
-    if (!log.weight_kg || !log.reps) continue;
     const d = new Date(log.logged_at);
-    const diff = (d.getDay() === 0 ? -6 : 1) - d.getDay();
-    const weekStart = new Date(d);
-    weekStart.setDate(d.getDate() + diff);
-    const key = weekStart.toISOString().slice(0, 10);
-    weeks.set(key, (weeks.get(key) || 0) + log.weight_kg * log.reps * (log.set_count || 1));
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    trainedDays.add(key);
   }
-  return [...weeks.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-10);
+
+  const weeks = [];
+  for (let w = 0; w < WEEKS; w++) {
+    const weekStart = new Date(gridStart);
+    weekStart.setDate(gridStart.getDate() + w * 7);
+    let days = 0;
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(weekStart);
+      day.setDate(weekStart.getDate() + d);
+      if (day > today) break;
+      const key = `${day.getFullYear()}-${String(day.getMonth()+1).padStart(2,'0')}-${String(day.getDate()).padStart(2,'0')}`;
+      if (trainedDays.has(key)) days++;
+    }
+    weeks.push({ weekStart, days });
+  }
+
+  if (weeks.every(w => w.days === 0)) return '<div class="chart-empty">Log some workouts to see your weekly consistency.</div>';
+
+  const gap = 4;
+  const barW = (W - PX * 2 - gap * (WEEKS - 1)) / WEEKS;
+  const r = Math.min(4, barW / 2);
+  const avgVal = weeks.reduce((s, w) => s + w.days, 0) / WEEKS;
+
+  // Faint full-height track columns so short/empty weeks still read as a grid
+  const tracks = weeks.map((_, i) => {
+    const x = PX + i * (barW + gap);
+    return `<rect x="${x.toFixed(1)}" y="${PT}" width="${barW.toFixed(1)}" height="${plotH}" rx="${r}" class="wk-track"/>`;
+  }).join('');
+
+  const bars = weeks.map(({ weekStart, days }, i) => {
+    const isThis = i === WEEKS - 1;
+    const x = PX + i * (barW + gap);
+    if (days === 0) return '';
+    const barH = Math.max(r * 2, (days / 7) * plotH);
+    const y = baseY - barH;
+    const tip = `${formatShortDate(weekStart.toISOString())}: ${days} day${days !== 1 ? 's' : ''}`;
+    const cls = isThis ? 'wk-bar wk-bar-now' : 'wk-bar';
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="${r}" class="${cls}"><title>${escapeHtml(tip)}</title></rect>
+      <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" class="chart-pt-label${isThis ? ' wk-now-label' : ''}">${days}</text>`;
+  }).join('');
+
+  // Dashed average reference line across the plot
+  const avgY = baseY - (avgVal / 7) * plotH;
+  const avgLine = avgVal > 0
+    ? `<line x1="${PX}" y1="${avgY.toFixed(1)}" x2="${W - PX}" y2="${avgY.toFixed(1)}" class="wk-avg-line"/>`
+    : '';
+
+  // Bottom-axis labels: a month name when the month rolls over, "Now" on the
+  // current week — so the timeline is readable without relying on tooltips.
+  let lastMonth = -1;
+  const xLabels = weeks.map(({ weekStart }, i) => {
+    const isThis = i === WEEKS - 1;
+    const m = weekStart.getMonth();
+    const monthChanged = m !== lastMonth;
+    lastMonth = m;
+    const x = PX + i * (barW + gap) + barW / 2;
+    if (isThis) {
+      return `<text x="${x.toFixed(1)}" y="${(baseY + 14).toFixed(1)}" text-anchor="middle" class="wk-axis-label wk-axis-now">Now</text>`;
+    }
+    if (!monthChanged) return '';
+    const label = weekStart.toLocaleDateString([], { month: 'short' });
+    return `<text x="${x.toFixed(1)}" y="${(baseY + 14).toFixed(1)}" text-anchor="middle" class="wk-axis-label">${escapeHtml(label)}</text>`;
+  }).join('');
+
+  const thisWeek = weeks[WEEKS - 1].days;
+  const avg = avgVal.toFixed(1);
+
+  return `
+    <div class="chart-wrap">
+      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" role="img" aria-label="Training days per week over the last ${WEEKS} weeks">${tracks}${avgLine}${bars}${xLabels}</svg>
+      <div class="chart-meta">
+        <span class="chart-meta-chip"><b>${thisWeek}</b> day${thisWeek !== 1 ? 's' : ''} this week</span>
+        <span class="chart-meta-chip"><span class="wk-avg-key" aria-hidden="true"></span><b>${avg}</b> weekly avg</span>
+      </div>
+    </div>`;
 }
 
-function calculatePlates(targetKg, barKg) {
-  const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
-  let remaining = Math.round(((targetKg - barKg) / 2) * 100) / 100;
+// Operates entirely in the current display unit — plate denominations differ
+// between kg and lb gyms, so nothing here converts.
+function calculatePlates(target, bar) {
+  const PLATES = PLATE_SETS[state.unit];
+  let remaining = Math.round(((target - bar) / 2) * 100) / 100;
   if (remaining < 0) return null;
   const result = [];
   for (const plate of PLATES) {
@@ -1253,39 +1409,16 @@ function renderPlateResult() {
   const result = calculatePlates(target, bar);
   if (!result) return '<div class="plate-hint">Can\'t make that weight.</div>';
   if (result.plates.length === 0) return '<div class="plate-hint">No plates needed.</div>';
-  const platesStr = result.plates.map(p => `${p.count}×${p.weight}kg`).join(' + ');
+  const platesStr = result.plates.map(p => `${p.count}×${p.weight}${state.unit}`).join(' + ');
   const exact = result.remainder < 0.01;
   return `
     <div class="plate-result-row">
       <span class="plate-result-label">Each side</span>
       <span class="plate-result-plates">${platesStr}</span>
     </div>
-    ${!exact ? `<div class="plate-hint">Closest possible — ${result.remainder}kg remainder</div>` : ''}`;
+    ${!exact ? `<div class="plate-hint">Closest possible — ${result.remainder}${state.unit} remainder</div>` : ''}`;
 }
 
-function renderWeeklyVolumeChart() {
-  const weeks = getWeeklyVolume();
-  if (weeks.length < 2) return '<div class="chart-empty">Log more sessions to see weekly volume trend.</div>';
-  const W = 280, H = 80, PX = 4, gap = 3;
-  const maxVol = Math.max(...weeks.map(([, v]) => v));
-  const barW = Math.floor((W - PX * 2 - gap * (weeks.length - 1)) / weeks.length);
-  const bars = weeks.map(([, vol], i) => {
-    const barH = Math.max(3, Math.round((vol / maxVol) * H));
-    const x = PX + i * (barW + gap);
-    return `<rect x="${x}" y="${H - barH}" width="${barW}" height="${barH}" rx="2" fill="${i === weeks.length - 1 ? 'var(--blue)' : 'var(--surface3)'}"/>`;
-  }).join('');
-  const thisWeek = Math.round(weeks[weeks.length - 1][1]);
-  const avg = Math.round(weeks.reduce((s, [, v]) => s + v, 0) / weeks.length);
-  return `
-    <div class="chart-wrap">
-      <svg viewBox="0 0 ${W} ${H}" class="progress-chart" aria-hidden="true">${bars}</svg>
-      <div class="chart-meta">
-        <span>${weeks.length} weeks</span>
-        <span class="chart-range">${thisWeek.toLocaleString()} kg this week</span>
-        <span>${avg.toLocaleString()} kg avg</span>
-      </div>
-    </div>`;
-}
 
 // Richer line chart: a value label on every point, native hover/long-press
 // tooltips, and faint min/max gridlines for contrast.
@@ -1333,14 +1466,75 @@ function renderPointLineChart(points, accent) {
     </svg>`;
 }
 
+// Two-line chart: weight (solid blue) and reps (dashed orange) on independent Y scales.
+function renderDualLineChart(sessions) {
+  const W = 280, H = 130, PX = 16, PT = 26, PB = 22;
+  const plotW = W - PX * 2;
+  const plotH = H - PT - PB;
+  const n = sessions.length;
+  const xOf = i => PX + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+
+  const wVals = sessions.map(s => fmtWeight(s.weight));
+  const minW = Math.min(...wVals), maxW = Math.max(...wVals), rangeW = maxW - minW || 1;
+  const yOfW = v => PT + (1 - (v - minW) / rangeW) * plotH;
+
+  const validR = sessions.map(s => s.reps).filter(r => r != null);
+  const minR = validR.length ? Math.min(...validR) : 0;
+  const maxR = validR.length ? Math.max(...validR) : 1;
+  const rangeR = maxR - minR || 1;
+  const yOfR = v => PT + (1 - (v - minR) / rangeR) * plotH;
+
+  const wPts = sessions.map((s, i) => `${xOf(i).toFixed(1)},${yOfW(fmtWeight(s.weight)).toFixed(1)}`).join(' ');
+  const rPts = sessions.filter(s => s.reps != null)
+    .map(s => { const i = sessions.indexOf(s); return `${xOf(i).toFixed(1)},${yOfR(s.reps).toFixed(1)}`; }).join(' ');
+
+  const wDots = sessions.map((s, i) => {
+    const isLast = i === n - 1;
+    const tip = `${formatSessionDate(s.date)}: ${fmtWeight(s.weight)} ${state.unit}`;
+    return `<circle cx="${xOf(i).toFixed(1)}" cy="${yOfW(fmtWeight(s.weight)).toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"><title>${escapeHtml(tip)}</title></circle>`;
+  }).join('');
+
+  const rDots = sessions.filter(s => s.reps != null).map((s) => {
+    const i = sessions.indexOf(s);
+    const isLast = i === n - 1;
+    const tip = `${formatSessionDate(s.date)}: ${s.reps} reps`;
+    return `<circle cx="${xOf(i).toFixed(1)}" cy="${yOfR(s.reps).toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? 'var(--orange)' : 'var(--surface3)'}" stroke="var(--orange)" stroke-width="1.5"><title>${escapeHtml(tip)}</title></circle>`;
+  }).join('');
+
+  // Larger transparent hit targets so a node is easy to tap on touch. Each
+  // carries the full session so tapping shows date / weight / reps in a popover.
+  const hits = sessions.map((s, i) => {
+    const attrs = `data-action="chart-point" data-date="${escapeHtml(formatSessionDate(s.date))}"`
+      + ` data-weight="${fmtWeight(s.weight)}" data-reps="${s.reps != null ? s.reps : ''}"`
+      + ` data-e1rm="${Math.round(kgToDisplay(s.e1rm))}" data-unit="${state.unit}"`;
+    let out = `<circle class="chart-hit" ${attrs} cx="${xOf(i).toFixed(1)}" cy="${yOfW(fmtWeight(s.weight)).toFixed(1)}" r="10"/>`;
+    if (s.reps != null) out += `<circle class="chart-hit" ${attrs} cx="${xOf(i).toFixed(1)}" cy="${yOfR(s.reps).toFixed(1)}" r="10"/>`;
+    return out;
+  }).join('');
+
+  const gridTop = PT.toFixed(1), gridBot = (PT + plotH).toFixed(1);
+  return `
+    <svg viewBox="0 0 ${W} ${H}" class="progress-chart" role="img">
+      <line x1="${PX}" y1="${gridTop}" x2="${W - PX}" y2="${gridTop}" class="chart-grid"/>
+      <line x1="${PX}" y1="${gridBot}" x2="${W - PX}" y2="${gridBot}" class="chart-grid"/>
+      <polyline points="${wPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${rPts ? `<polyline points="${rPts}" fill="none" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+      ${wDots}${rDots}${hits}
+    </svg>
+    <div class="chart-legend">
+      <span style="color:var(--blue)">&#x2014; Weight</span>
+      <span style="color:var(--orange)">- - Reps</span>
+    </div>`;
+}
+
 function renderBodyWeightChart(entries) {
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-  const minW = Math.min(...sorted.map(e => e.kg));
-  const maxW = Math.max(...sorted.map(e => e.kg));
+  const minW = Math.min(...sorted.map(e => kgToDisplay(e.kg)));
+  const maxW = Math.max(...sorted.map(e => kgToDisplay(e.kg)));
   const points = sorted.map(e => ({
-    val: e.kg,
-    label: `${e.kg}`,
-    tooltip: `${formatShortDate(e.date)}: ${e.kg} kg`,
+    val: kgToDisplay(e.kg),
+    label: `${kgToDisplay(e.kg)}`,
+    tooltip: `${formatShortDate(e.date)}: ${kgToDisplay(e.kg)} ${state.unit}`,
   }));
 
   return `
@@ -1348,7 +1542,7 @@ function renderBodyWeightChart(entries) {
       ${renderPointLineChart(points, 'var(--green)')}
       <div class="chart-meta">
         <span>${escapeHtml(formatShortDate(sorted[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} kg · ${sorted.length} entries</span>
+        <span class="chart-range">${minW}–${maxW} ${state.unit} · ${sorted.length} entries</span>
         <span>${escapeHtml(formatShortDate(sorted[sorted.length-1].date))}</span>
       </div>
     </div>`;
@@ -1362,60 +1556,65 @@ function renderExerciseProgressChart(exerciseName) {
 
   if (logs.length === 0) return '<div class="chart-empty">No weight data logged yet for this exercise.</div>';
 
-  // One point per day: the set with the best estimated 1RM that day, so the
-  // trend tracks real strength rather than whichever set happened to be heaviest.
-  const sessionMap = new Map();
+  // One point per day. Weight line: best e1rm set. Reps line: max reps set.
+  // Tracked independently so a heavy low-rep set doesn't suppress the rep trend.
+  const weightMap = new Map();
+  const repsMap = new Map();
   for (const log of logs) {
     const d = new Date(log.logged_at);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
     const e1rm = estimateOneRepMax(log.weight_kg, log.reps) ?? log.weight_kg;
-    const current = sessionMap.get(key);
-    if (!current || e1rm > current.e1rm) {
-      sessionMap.set(key, { date: log.logged_at, weight: log.weight_kg, reps: log.reps, e1rm });
+    const curW = weightMap.get(key);
+    if (!curW || e1rm > curW.e1rm) {
+      weightMap.set(key, { date: log.logged_at, weight: log.weight_kg, reps: log.reps, e1rm });
+    }
+    if (log.reps != null) {
+      const curR = repsMap.get(key);
+      if (!curR || log.reps > curR.reps) repsMap.set(key, log.reps);
     }
   }
 
-  const sessions = [...sessionMap.values()].slice(-12);
+  // Merge max reps back onto each weight session so the chart has one set of X coords.
+  const sessions = [...weightMap.values()].slice(-12).map(s => {
+    const d = new Date(s.date);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    return { ...s, reps: repsMap.get(key) ?? s.reps };
+  });
   if (sessions.length < 2) {
     const only = sessions[0];
-    return `<div class="chart-empty">Only 1 session — ${only ? `${only.weight} kg × ${only.reps ?? '–'} reps` : '–'}. Log more to see a trend.</div>`;
+    return `<div class="chart-empty">Only 1 session — ${only ? `${fmtWeight(only.weight)} ${state.unit} × ${only.reps ?? '–'} reps` : '–'}. Log more to see a trend.</div>`;
   }
 
-  const minW = Math.min(...sessions.map(s => s.weight));
-  const maxW = Math.max(...sessions.map(s => s.weight));
-  const points = sessions.map(s => ({
-    val: s.weight,
-    label: `${s.weight}`,
-    tooltip: `${formatSessionDate(s.date)}: ${s.weight} kg × ${s.reps ?? '–'} reps · est. 1RM ${Math.round(s.e1rm)} kg`,
-  }));
+  const minW = fmtWeight(Math.min(...sessions.map(s => s.weight)));
+  const maxW = fmtWeight(Math.max(...sessions.map(s => s.weight)));
 
   const firstE = sessions[0].e1rm;
   const lastE = sessions[sessions.length - 1].e1rm;
-  const bestE = Math.round(Math.max(...sessions.map(s => s.e1rm)));
-  const delta = Math.round(lastE - firstE);
+  const bestE = Math.round(kgToDisplay(Math.max(...sessions.map(s => s.e1rm))));
+  const delta = Math.round(kgToDisplay(lastE) - kgToDisplay(firstE));
   const trendClass = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
-  const trendStr = delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} kg`;
+  const trendStr = delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} ${state.unit}`;
 
   return `
     <div class="chart-wrap">
-      ${renderPointLineChart(points, 'var(--blue)')}
+      ${renderDualLineChart(sessions)}
       <div class="chart-meta">
         <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} kg · ${sessions.length} sessions</span>
+        <span class="chart-range">${minW}–${maxW} ${state.unit} · ${sessions.length} sessions</span>
         <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
       </div>
       <div class="orm-row">
         <span class="orm-label">Est. 1RM</span>
         <span class="orm-right">
           <span class="orm-trend ${trendClass}">${trendStr}</span>
-          <span class="orm-value">${bestE} kg</span>
+          <span class="orm-value">${bestE} ${state.unit}</span>
         </span>
       </div>
     </div>`;
 }
 
 function renderFeatureList() {
-  return `<div class="feature-list">${APP_FEATURES.map(group => `
+  return `<div class="feature-list" id="welcomeFeatureList">${APP_FEATURES.map(group => `
     <div class="feature-group">
       <div class="feature-group-label">${escapeHtml(group.section)}</div>
       ${group.items.map(item => `<div class="feature-item">• ${escapeHtml(item)}</div>`).join('')}
@@ -1427,16 +1626,41 @@ function renderFeatureList() {
 
 function renderWelcomeCard() {
   if (!state.showWelcome) return '';
+  if (state.onboardingStep > 0) return renderTourStep();
   return `
     <div class="overlay welcome-overlay">
       <div class="welcome-card">
         <div class="welcome-title">Just Lift</div>
         <div class="welcome-body">
-          <p>Hi, my name is Adam. I study tech and I just got into the gym. I couldn't find a good way to track my progress, so I decided to make this app. Start by exploring the default workout plan, or customize it to match your routine. Then head to the Log tab to begin tracking your sessions.</p>
+          <p>Log your sets, follow a plan, and watch your lifts climb.</p>
+          <p>No account. No internet. Your data stays on your device.</p>
         </div>
-        <button class="welcome-features-btn" data-action="toggle-welcome-features">${state.showWelcomeFeatures ? 'Hide features ↑' : 'See what\'s inside ↓'}</button>
+        <button class="welcome-features-btn${state.showWelcomeFeatures ? ' active' : ''}" data-action="toggle-welcome-features" aria-expanded="${state.showWelcomeFeatures ? 'true' : 'false'}" aria-controls="welcomeFeatureList">${state.showWelcomeFeatures ? 'Show less ↑' : 'Show full features ↓'}</button>
         ${state.showWelcomeFeatures ? renderFeatureList() : ''}
-        <button class="welcome-btn" data-action="dismiss-welcome">Let's go →</button>
+        <button class="welcome-btn" data-action="welcome-next">Take the tour →</button>
+        <button class="welcome-skip-btn" data-action="dismiss-welcome">Skip — start lifting</button>
+      </div>
+    </div>`;
+}
+
+function renderTourStep() {
+  const idx = state.onboardingStep - 1;
+  const step = TOUR_STEPS[idx];
+  if (!step) return '';
+  const isLast = idx === TOUR_STEPS.length - 1;
+  return `
+    <div class="overlay welcome-overlay">
+      <div class="welcome-card tour-card">
+        <div class="tour-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${step.svg}</svg></div>
+        <div class="tour-tab-label">${escapeHtml(step.tab)} tab</div>
+        <div class="tour-title">${escapeHtml(step.title)}</div>
+        <div class="welcome-body"><p>${escapeHtml(step.text)}</p></div>
+        <div class="tour-dots">${TOUR_STEPS.map((_, i) => `<span class="tour-dot${i === idx ? ' active' : ''}"></span>`).join('')}</div>
+        <div class="tour-nav">
+          ${idx > 0 ? `<button class="tour-back-btn" data-action="welcome-back">Back</button>` : ''}
+          <button class="welcome-btn tour-next-btn" data-action="${isLast ? 'dismiss-welcome' : 'welcome-next'}">${isLast ? 'Start lifting →' : 'Next →'}</button>
+        </div>
+        ${isLast ? '' : `<button class="welcome-skip-btn" data-action="dismiss-welcome">Skip tour</button>`}
       </div>
     </div>`;
 }
@@ -1548,8 +1772,10 @@ function renderPlan(stats) {
     <div class="section-stack">
       ${state.plan.length === 0 && !editMode ? `
         <div class="empty-state">
+          <div class="empty-icon">📋</div>
           <div class="empty-title">No training days yet</div>
-          <div class="empty-text">Tap Edit Plan to build your workout schedule from scratch.</div>
+          <div class="empty-text">Add your exercises to get started.</div>
+          <button class="plan-edit-btn" data-action="start-plan-edit" style="margin-top:1rem">Edit Plan</button>
         </div>` :
         state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
       ${editMode ? `
@@ -1569,9 +1795,9 @@ function renderPlan(stats) {
 function renderLog(comparison) {
   const suggestions = getSuggestions();
   const isEditing = !!state.editingLogId;
-  const lastStr = comparison?.latest ? `${comparison.latest.weight_kg ?? '–'} kg × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
-  const bestStr = comparison?.best ? `${Math.round(comparison.best._e1rm)} kg` : '–';
-  const bestSub = comparison?.best ? `${comparison.best.weight_kg} kg × ${comparison.best.reps ?? 1} reps` : '';
+  const lastStr = comparison?.latest ? `${fmtWeight(comparison.latest.weight_kg)} ${state.unit} × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
+  const bestStr = comparison?.best ? `${Math.round(kgToDisplay(comparison.best._e1rm))} ${state.unit}` : '–';
+  const bestSub = comparison?.best ? `${fmtWeight(comparison.best.weight_kg)} ${state.unit} × ${comparison.best.reps ?? 1} reps` : '';
 
   return `
     <div class="page-header">
@@ -1597,7 +1823,14 @@ function renderLog(comparison) {
           <div><div class="perf-label">Best · est. 1RM</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div>${bestSub ? `<div class="perf-sub">${escapeHtml(bestSub)}</div>` : ''}</div>
         </div>` : ''}
       <div class="input-card">
-        <div class="input-row"><span class="input-row-label">Weight kg</span><input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. 100" /></div>
+        <div class="input-row">
+          <span class="input-row-label">Weight</span>
+          <input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '225' : '100'}" />
+          <div class="unit-switch" role="group" aria-label="Weight unit">
+            <button class="unit-switch-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg" aria-pressed="${state.unit === 'kg'}">kg</button>
+            <button class="unit-switch-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb" aria-pressed="${state.unit === 'lb'}">lb</button>
+          </div>
+        </div>
         <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
         <div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>
         <div class="input-row drop-toggle-row">
@@ -1606,7 +1839,7 @@ function renderLog(comparison) {
         </div>
         ${state.form.dropEnabled ? `
         <div class="drop-divider"></div>
-        <div class="input-row"><span class="input-row-label">Drop to kg</span><input class="input-field" data-field="dropWeightKg" value="${escapeHtml(state.form.dropWeightKg)}" inputmode="decimal" placeholder="e.g. 75" /></div>
+        <div class="input-row"><span class="input-row-label">Drop to ${state.unit}</span><input class="input-field" data-field="dropWeightKg" value="${escapeHtml(state.form.dropWeightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '165' : '75'}" /></div>
         <div class="input-row"><span class="input-row-label">Drop reps</span><input class="input-field" data-field="dropReps" value="${escapeHtml(state.form.dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>` : ''}
         <div class="input-row"><span class="input-row-label">Notes</span><input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}" placeholder="Optional" maxlength="500" /></div>
       </div>
@@ -1621,7 +1854,7 @@ function renderHistory(stats) {
   return `
     <div class="page-header">
       <div class="page-title">History</div>
-      ${stats.personalBest ? `<div class="page-subtitle">Top lift: ${escapeHtml(stats.personalBest.exercise_name)} ${stats.personalBest.weight_kg} kg</div>` : ''}
+      ${stats.personalBest ? `<div class="page-subtitle">Top lift: ${escapeHtml(stats.personalBest.exercise_name)} ${fmtWeight(stats.personalBest.weight_kg)} ${state.unit}</div>` : ''}
     </div>
     <div class="history-actions">
       <button class="ghost-btn${state.showExportMenu ? ' active' : ''}" data-action="toggle-export-menu">Export ${state.showExportMenu ? '▴' : '▾'}</button>
@@ -1669,7 +1902,7 @@ function renderHistory(stats) {
               <span class="session-date-label">${escapeHtml(formatSessionDate(session.date))}</span>
               <div class="session-head-right">
                 ${(() => { const mins = getSessionDuration(session.entries); return mins ? `<span class="session-volume-label">${mins} min</span>` : ''; })()}
-                ${session.totalVolume > 0 ? `<span class="session-volume-label">${Math.round(session.totalVolume).toLocaleString()} kg</span>` : ''}
+                ${session.totalVolume > 0 ? `<span class="session-volume-label">${Math.round(kgToDisplay(session.totalVolume)).toLocaleString()} ${state.unit}</span>` : ''}
                 <button class="session-plan-btn" data-action="save-session-as-plan" data-datekey="${escapeHtml(session.dateKey)}" title="Save as plan day">+ Plan</button>
               </div>
             </div>
@@ -1694,7 +1927,7 @@ function renderHistory(stats) {
                       return `
                       <div class="hist-set-row">
                         <div class="hist-set-left">
-                          <span class="hist-set-stats">${entry.weight_kg ?? '–'} kg × ${entry.reps ?? '–'} reps × ${entry.set_count} sets${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${entry.drop_weight_kg ?? '–'} kg × ${entry.drop_reps ?? '–'} reps` : ''}</span>
+                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps × ${entry.set_count} sets${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}</span>
                           ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
                         </div>
                         <div class="hist-right">
@@ -1812,10 +2045,18 @@ function renderStats() {
     </div>
     <div class="stats-sections">
       <div class="stats-section-block">
-        <div class="stats-section-label">Weekly Volume</div>
+        <div class="stats-section-label">Units</div>
+        <div class="unit-btns">
+          <button class="unit-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg">Kilograms (kg)</button>
+          <button class="unit-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb">Pounds (lb)</button>
+        </div>
+      </div>
+
+      <div class="stats-section-block">
+        <div class="stats-section-label">Workouts per Week</div>
         <div class="day-card">
           <div style="padding: 1rem 1.1rem 0.85rem;">
-            ${renderWeeklyVolumeChart()}
+            ${renderWorkoutsPerWeekChart()}
           </div>
         </div>
       </div>
@@ -1826,9 +2067,9 @@ function renderStats() {
           <div style="padding: 1rem 1.1rem 0.85rem;">
             <div class="plate-calc-row">
               <input class="input-field plate-weight-input" data-field="plateWeight" id="plateWeightInput"
-                     value="${escapeHtml(state.form.plateWeight)}" inputmode="decimal" placeholder="Target weight kg" />
+                     value="${escapeHtml(state.form.plateWeight)}" inputmode="decimal" placeholder="Target weight ${state.unit}" />
               <div class="bar-btns">
-                ${['20','15','10'].map(w => `<button class="bar-btn${state.form.barWeight === w ? ' active' : ''}" data-action="set-bar-weight" data-weight="${w}">${w}kg bar</button>`).join('')}
+                ${BAR_OPTIONS[state.unit].map(w => `<button class="bar-btn${state.form.barWeight === w ? ' active' : ''}" data-action="set-bar-weight" data-weight="${w}">${w}${state.unit} bar</button>`).join('')}
               </div>
             </div>
             <div id="plateResult">${renderPlateResult()}</div>
@@ -1867,7 +2108,7 @@ function renderStats() {
               <input class="weight-input" data-field="bodyWeightKg"
                      value="${escapeHtml(state.form.bodyWeightKg)}"
                      inputmode="decimal"
-                     placeholder="${todayEntry ? `Today: ${todayEntry.kg} kg — update` : 'Enter weight in kg'}" />
+                     placeholder="${todayEntry ? `Today: ${kgToDisplay(todayEntry.kg)} ${state.unit} — update` : `Enter weight in ${state.unit}`}" />
               <button class="weight-log-btn" data-action="log-body-weight">Log</button>
             </div>
             ${entries.length >= 2 ? renderBodyWeightChart(entries.slice(0, 30).reverse()) : ''}
@@ -1876,7 +2117,7 @@ function renderStats() {
                 ${recent.map(e => `
                   <div class="weight-entry-row">
                     <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}</span>
-                    <span class="weight-entry-kg">${e.kg} kg</span>
+                    <span class="weight-entry-kg">${kgToDisplay(e.kg)} ${state.unit}</span>
                     <button class="icon-btn delete" data-action="delete-body-weight" data-date="${escapeHtml(e.date)}" title="Delete">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                     </button>
@@ -1884,6 +2125,12 @@ function renderStats() {
               </div>` : `<div class="chart-empty">No weight logged yet — enter your weight above.</div>`}
           </div>
         </div>
+      </div>
+
+      <div class="stats-section-block">
+        <div class="stats-section-label">Help</div>
+        <button class="ghost-btn" data-action="replay-tutorial">Replay app tour</button>
+        <a class="ghost-btn help-link" href="http://adamnix.com/privacy" target="_blank" rel="noopener">Privacy policy</a>
       </div>
     </div>`;
 }
@@ -1909,6 +2156,17 @@ function render() {
 }
 
 // ===== EVENT HANDLERS =====
+
+// Android WebView sometimes ignores CSS user-select:none for native long-press selection.
+// Preventing selectstart and contextmenu here ensures no text selection popup appears on
+// non-editable elements even on devices where the CSS hint is ignored.
+const EDITABLE = 'input, textarea, [contenteditable="true"]';
+document.addEventListener('selectstart', (e) => {
+  if (!e.target.closest(EDITABLE)) e.preventDefault();
+});
+document.addEventListener('contextmenu', (e) => {
+  if (!e.target.closest(EDITABLE)) e.preventDefault();
+});
 
 document.addEventListener('input', (event) => {
   const target = event.target;
@@ -1951,7 +2209,48 @@ document.addEventListener('input', (event) => {
   }
 });
 
+// Tap-to-inspect popover for chart nodes (touch has no hover, so <title> is useless).
+function hideChartTips() {
+  document.querySelectorAll('.chart-tip.visible').forEach(t => t.classList.remove('visible'));
+  document.querySelectorAll('.chart-hit.active').forEach(c => c.classList.remove('active'));
+}
+
+function showChartPoint(circle) {
+  const wrap = circle.closest('.chart-wrap');
+  if (!wrap) return;
+  hideChartTips();
+
+  let tip = wrap.querySelector('.chart-tip');
+  if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; wrap.appendChild(tip); }
+
+  const d = circle.dataset;
+  const stats = [];
+  if (d.weight) stats.push(`<b>${d.weight}</b> ${d.unit}`);
+  if (d.reps) stats.push(`<b>${d.reps}</b> reps`);
+  if (d.e1rm) stats.push(`~${d.e1rm} ${d.unit} 1RM`);
+  tip.innerHTML = `<div class="chart-tip-date">${d.date}</div><div class="chart-tip-stats">${stats.join(' · ')}</div>`;
+
+  const cRect = circle.getBoundingClientRect();
+  const wRect = wrap.getBoundingClientRect();
+  const cx = Math.max(74, Math.min(wRect.width - 74, cRect.left + cRect.width / 2 - wRect.left));
+  const topY = cRect.top - wRect.top;
+  tip.style.left = `${cx}px`;
+  if (topY < 52) { // not enough room above the node — flip below it
+    tip.style.top = `${cRect.bottom - wRect.top}px`;
+    tip.classList.add('below');
+  } else {
+    tip.style.top = `${topY}px`;
+    tip.classList.remove('below');
+  }
+  tip.classList.add('visible');
+  circle.classList.add('active');
+}
+
 document.addEventListener('click', (event) => {
+  const chartHit = event.target.closest('.chart-hit');
+  if (chartHit) { showChartPoint(chartHit); return; }
+  hideChartTips(); // tap anywhere else dismisses an open popover
+
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const action = target.dataset.action;
@@ -2067,13 +2366,79 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (action === 'clear-stats-exercise') { state.statsProgressExercise = null; render(); return; }
+  if (action === 'set-unit') {
+    const newUnit = target.dataset.unit === 'lb' ? 'lb' : 'kg';
+    if (newUnit !== state.unit) {
+      // Convert any half-typed weights so switching units mid-entry doesn't
+      // silently reinterpret them; the plate target/bar resets since plate
+      // denominations differ between unit systems.
+      const factor = newUnit === 'lb' ? LB_PER_KG : 1 / LB_PER_KG;
+      const convert = (s) => {
+        const n = parseFloat(s);
+        return s && s.trim() && !Number.isNaN(n) ? String(Math.round(n * factor * 10) / 10) : '';
+      };
+      state.form.weightKg = convert(state.form.weightKg);
+      state.form.dropWeightKg = convert(state.form.dropWeightKg);
+      state.form.bodyWeightKg = convert(state.form.bodyWeightKg);
+      state.form.plateWeight = '';
+      state.form.barWeight = BAR_OPTIONS[newUnit][0];
+      state.unit = newUnit;
+      localStorage.setItem(UNIT_KEY, newUnit);
+      render();
+    }
+    return;
+  }
   if (action === 'dismiss-welcome') { dismissWelcome(); return; }
   if (action === 'toggle-welcome-features') { state.showWelcomeFeatures = !state.showWelcomeFeatures; render(); return; }
+  if (action === 'welcome-next') {
+    if (state.onboardingStep >= TOUR_STEPS.length) { dismissWelcome(); return; }
+    state.onboardingStep += 1; render(); return;
+  }
+  if (action === 'welcome-back') {
+    state.onboardingStep = Math.max(0, state.onboardingStep - 1); render(); return;
+  }
+  if (action === 'replay-tutorial') {
+    state.showWelcome = true; state.onboardingStep = 1; state.showWelcomeFeatures = false;
+    render(); return;
+  }
 });
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault(); state.installEvent = event; render();
 });
+
+// Android hardware back: close whatever is on top first, then fall back to the
+// Plan tab, and only exit the app from there. Registering a backButton listener
+// disables Capacitor's default exit-on-back, so exitApp() is explicit.
+function handleBackButton(exitApp) {
+  if (state.pickerCreating) {
+    state.pickerCreating = false; state.form.customName = ''; render(); return;
+  }
+  if (state.pickerOpen) {
+    state.pickerOpen = false; state.pickerMode = 'log'; state.pickerTargetDay = null; state.form.search = '';
+    render(); return;
+  }
+  if (state.showWelcome) {
+    if (state.onboardingStep > 0) { state.onboardingStep -= 1; render(); } else { dismissWelcome(); }
+    return;
+  }
+  if (state.showExportMenu || state.showPasteImport || state.showPastePlan) {
+    state.showExportMenu = false; state.showPasteImport = false; state.showPastePlan = false;
+    render(); return;
+  }
+  if (state.editingLogId) { cancelEditLog(); return; }
+  if (state.activeTab !== TAB.plan) {
+    state.activeTab = TAB.plan; render(); return;
+  }
+  exitApp();
+}
+
+if (window.Capacitor?.isNativePlatform?.()) {
+  const AppPlugin = window.Capacitor.Plugins.App;
+  AppPlugin?.addListener('backButton', () => {
+    handleBackButton(() => AppPlugin.exitApp());
+  });
+}
 
 if ('serviceWorker' in navigator && !window.Capacitor) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });

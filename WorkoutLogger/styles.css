@@ -6,6 +6,32 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Android WebView draws an opaque, square-cornered block for native text
+   selection and ignores ::selection styling — so the only way to stop the
+   ugly square highlight on long-press is to make display text non-selectable.
+   Editable fields (inputs, textareas) re-enable selection below since you need
+   it to type, paste and edit there. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+::selection {
+  background: rgba(10, 132, 255, 0.30);
+}
+::-moz-selection {
+  background: rgba(10, 132, 255, 0.30);
+}
+
 :root {
   --bg: #000000;
   --surface: #1c1c1e;
@@ -120,33 +146,6 @@ button, input, textarea, select {
   color: var(--text2);
   font-size: 0.88rem;
   margin-top: 0.3rem;
-}
-
-/* ===== WELCOME CARD ===== */
-.welcome-card {
-  margin: 0 1.1rem 1rem;
-  background: var(--surface);
-  border-radius: var(--r-xl);
-  padding: 1.4rem 1.2rem;
-  text-align: center;
-}
-
-.welcome-icon {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
-}
-
-.welcome-title {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text1);
-  margin-bottom: 0.5rem;
-}
-
-.welcome-text {
-  font-size: 0.85rem;
-  color: var(--text2);
-  line-height: 1.5;
 }
 
 /* ===== STATS CHIPS ROW ===== */
@@ -469,6 +468,7 @@ button, input, textarea, select {
 
 .input-field {
   flex: 1;
+  min-width: 0; /* let the field shrink so trailing controls (unit switch) fit */
   padding: 0.85rem 1rem 0.85rem 0.4rem;
   font-size: 1rem;
   color: var(--text);
@@ -576,6 +576,11 @@ button, input, textarea, select {
 
 .ghost-btn:active { opacity: 0.6; }
 .ghost-btn.active { background: var(--blue-bg); color: var(--blue); }
+
+a.help-link {
+  display: block;
+  text-decoration: none;
+}
 
 /* ===== HISTORY ===== */
 .history-stack {
@@ -845,9 +850,9 @@ button, input, textarea, select {
   width: 100%;
   min-height: 120px;
   background: var(--surface2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   border-radius: 0.5rem;
-  color: var(--text1);
+  color: var(--text);
   font-size: 0.85rem;
   font-family: monospace;
   padding: 0.6rem 0.75rem;
@@ -858,7 +863,7 @@ button, input, textarea, select {
 
 .paste-textarea:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--blue);
 }
 
 .history-actions {
@@ -884,19 +889,19 @@ button, input, textarea, select {
   text-align: left;
   width: 100%;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   border-radius: var(--r-lg);
   padding: 0.7rem 0.9rem;
   cursor: pointer;
   transition: background 120ms, border-color 120ms;
 }
 
-.export-option:active { background: var(--surface2); border-color: var(--accent); }
+.export-option:active { background: var(--surface2); border-color: var(--blue); }
 
 .export-option-title {
   font-size: 0.92rem;
   font-weight: 700;
-  color: var(--text1);
+  color: var(--text);
 }
 
 .export-option-sub {
@@ -1549,6 +1554,7 @@ button, input, textarea, select {
 /* ===== PROGRESS CHART ===== */
 .chart-wrap {
   padding: 0.5rem 0 0;
+  position: relative;
 }
 
 .progress-chart {
@@ -1557,9 +1563,57 @@ button, input, textarea, select {
   overflow: visible;
 }
 
+/* Invisible, finger-sized tap targets over each data node. */
+.chart-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.chart-hit.active {
+  fill: rgba(255, 255, 255, 0.10);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+/* Popover shown when a node is tapped. */
+.chart-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, calc(-100% - 9px));
+  background: var(--surface3);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 5;
+}
+.chart-tip.below {
+  transform: translate(-50%, 9px);
+}
+.chart-tip.visible {
+  opacity: 1;
+}
+.chart-tip-date {
+  color: var(--text2);
+  font-weight: 600;
+  margin-bottom: 1px;
+}
+.chart-tip-stats b {
+  font-weight: 700;
+  color: var(--text);
+}
+
 .chart-pt-label {
   font-size: 8px;
   font-weight: 700;
+  fill: var(--text2);
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 2.5px;
@@ -1572,6 +1626,53 @@ button, input, textarea, select {
   stroke-dasharray: 2 3;
 }
 
+/* ===== WORKOUTS-PER-WEEK BARS ===== */
+.wk-track {
+  fill: rgba(120, 120, 128, 0.12);
+}
+
+.wk-bar {
+  fill: var(--blue);
+  fill-opacity: 0.45;
+}
+
+.wk-bar-now {
+  fill: var(--blue);
+  fill-opacity: 1;
+}
+
+.wk-avg-line {
+  stroke: var(--orange);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.7;
+}
+
+.wk-now-label {
+  fill: var(--blue);
+}
+
+.wk-axis-label {
+  font-size: 8.5px;
+  font-weight: 600;
+  fill: var(--text3);
+}
+
+.wk-axis-now {
+  fill: var(--blue);
+  font-weight: 700;
+}
+
+
+.chart-legend {
+  display: flex;
+  gap: 1.2rem;
+  justify-content: center;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 .chart-meta {
   display: flex;
   justify-content: space-between;
@@ -1579,6 +1680,25 @@ button, input, textarea, select {
   margin-top: 0.5rem;
   font-size: 0.72rem;
   color: var(--text3);
+}
+
+.chart-meta-chip {
+  color: var(--text2);
+}
+
+.wk-avg-key {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 1.5px dashed var(--orange);
+  vertical-align: middle;
+  margin-right: 5px;
+  opacity: 0.85;
+}
+
+.chart-meta-chip b {
+  font-weight: 700;
+  color: var(--text);
 }
 
 .chart-range {
@@ -1629,7 +1749,7 @@ button, input, textarea, select {
 
 .plate-weight-input {
   background: var(--surface2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--sep);
   border-radius: 0.5rem;
   padding: 0.6rem 0.75rem;
   font-size: 0.95rem;
@@ -1720,7 +1840,8 @@ button, input, textarea, select {
 .welcome-overlay {
   align-items: center;
   justify-items: center;
-  padding: 1.5rem;
+  overflow-y: auto;
+  padding: 1.5rem 1.5rem calc(1.5rem + var(--safe-bottom));
   z-index: 30;
 }
 
@@ -1730,7 +1851,10 @@ button, input, textarea, select {
   padding: 2rem 1.5rem;
   max-width: 340px;
   width: 100%;
-  display: grid;
+  max-height: calc(100dvh - 3rem - var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
   gap: 1rem;
   animation: fade-in 300ms ease;
 }
@@ -1771,19 +1895,41 @@ button, input, textarea, select {
 
 .welcome-features-btn {
   width: 100%;
-  background: none;
-  color: var(--text2);
-  font-size: 0.85rem;
-  font-weight: 600;
-  padding: 0.5rem 0;
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  padding: 0.8rem 1rem;
+  border-radius: 999px;
   cursor: pointer;
   text-align: center;
   margin-bottom: 0.25rem;
+  transition: background 120ms, color 120ms;
 }
+
+.welcome-features-btn:active { opacity: 0.7; }
+
+.welcome-features-btn.active {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.welcome-skip-btn {
+  width: 100%;
+  padding: 0.65rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text3);
+  cursor: pointer;
+  text-align: center;
+}
+
+.welcome-skip-btn:active { color: var(--text2); }
 
 .feature-list {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   gap: 0.75rem;
   margin-bottom: 0.75rem;
 }
@@ -1801,6 +1947,82 @@ button, input, textarea, select {
   font-size: 0.82rem;
   color: var(--text2);
   line-height: 1.6;
+}
+
+/* ===== ONBOARDING TOUR ===== */
+.tour-card {
+  align-items: center;
+  text-align: center;
+}
+
+.tour-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--blue-bg);
+  color: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tour-tab-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--blue);
+  margin-bottom: -0.5rem;
+}
+
+.tour-title {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.tour-dots {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--surface3);
+}
+
+.tour-dot.active { background: var(--blue); }
+
+.tour-nav {
+  display: flex;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.tour-back-btn {
+  background: var(--surface2);
+  color: var(--text2);
+  border-radius: var(--r-xl);
+  padding: 1rem 1.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 120ms;
+}
+
+.tour-back-btn:active { opacity: 0.6; }
+
+.tour-next-btn { flex: 1; }
+
+@media (max-height: 700px) {
+  .welcome-card {
+    padding: 1.4rem 1.25rem;
+    gap: 0.8rem;
+  }
+  .welcome-title { font-size: 2rem; }
 }
 
 .features-card {
@@ -1834,6 +2056,54 @@ button, input, textarea, select {
   letter-spacing: 0.1em;
   color: var(--text3);
   padding: 0 0.2rem;
+}
+
+.unit-switch {
+  display: flex;
+  gap: 2px;
+  background: var(--surface2);
+  border-radius: 999px;
+  padding: 2px;
+  margin-right: 1rem;
+  flex-shrink: 0;
+}
+
+.unit-switch-btn {
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text3);
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+
+.unit-switch-btn.active {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.unit-btns {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.unit-btn {
+  flex: 1;
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  padding: 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text2);
+  cursor: pointer;
+  text-align: center;
+  transition: background 120ms, color 120ms;
+}
+
+.unit-btn.active {
+  background: var(--blue-bg);
+  color: var(--blue);
 }
 
 .weight-form {
@@ -1930,7 +2200,7 @@ button, input, textarea, select {
   left: 50%;
   transform: translateX(-50%);
   background: var(--surface);
-  color: var(--text1);
+  color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
   padding: 0.75rem 1.25rem;
