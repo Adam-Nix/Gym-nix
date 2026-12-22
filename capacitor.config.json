@@ -7,6 +7,9 @@
     "backgroundColor": "#000000"
   },
   "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
     "SplashScreen": {
       "launchShowDuration": 0
     }

@@ -27,7 +27,8 @@ PLANNING
 PROGRESS
 • Weight trend charts for every exercise
 • Estimated one-rep max (1RM) calculated from your logged sets
-• Weekly volume — total weight lifted per week
+• Workouts per week — a 12-week consistency chart
+• Works in kg or lb
 • Body weight tracking with its own chart
 • Training streak counter for consecutive workout days
 
@@ -48,7 +49,7 @@ on training.
 
 ## Privacy policy (Play Console → App content → Privacy policy)
 
-URL: http://adamnix.com/privacy
+URL: https://adamnix.com/privacy
 
 Data safety form: declare "No data collected" and "No data shared" — the app
 is fully offline with no analytics, accounts or network calls.

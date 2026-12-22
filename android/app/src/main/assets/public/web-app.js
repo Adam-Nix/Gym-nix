@@ -192,10 +192,10 @@ const APP_FEATURES = [
   { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
 ];
 const TOUR_STEPS = [
-  { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Build multi-day workout plans, or start with the default one. Tap Start on any day to jump straight into logging.' },
+  { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Build multi-day workout plans in Edit Plan. Tap Start on any day to jump straight into logging.' },
   { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and hit Log Set. A rest timer starts automatically after every set.' },
   { tab: 'History', title: 'Review your sessions', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`, text: 'Every workout is saved by date. Edit, repeat or delete entries, and export a backup of your data anytime.' },
-  { tab: 'Stats', title: 'Watch your progress', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`, text: 'Charts for every lift, estimated 1RM, weekly volume and body weight tracking — plus a plate calculator.' },
+  { tab: 'Stats', title: 'Watch your progress', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`, text: 'Charts for every lift, estimated 1RM, workouts per week and body weight tracking — plus a plate calculator.' },
 ];
 
 const app = document.getElementById('app');
@@ -460,7 +460,7 @@ function logBodyWeight() {
   const maxBody = state.unit === 'lb' ? 1100 : 500;
   if (isNaN(entered) || entered <= 0 || entered > maxBody) { showError(`Enter a valid weight between 1 and ${maxBody} ${state.unit}.`); return; }
   const kg = displayToKg(entered);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateKey();
   const existingIdx = state.bodyWeightLogs.findIndex(e => e.date === today);
   if (existingIdx >= 0) {
     state.bodyWeightLogs[existingIdx] = { date: today, kg };
@@ -538,12 +538,14 @@ function escapeHtml(value) {
 function findCatalogMatch(name) {
   const normalized = normalizeExerciseName(name);
   if (!normalized) return null;
-  const exact = catalog.find((item) => normalizeExerciseName(item.name) === normalized);
-  if (exact) return exact;
-  return catalog.find((item) => {
-    const n = normalizeExerciseName(item.name);
-    return n.includes(normalized) || normalized.includes(n);
-  }) || null;
+  const singular = (value) => normalizeExerciseName(value).replace(/s$/, '');
+  return catalog.find((item) => normalizeExerciseName(item.name) === normalized)
+    // "Squat" must find "Squats", not the first name containing it ("Box Squat").
+    || catalog.find((item) => singular(item.name) === singular(name))
+    // Shorthand such as "Bench". Never the reverse: a more specific name such as
+    // "Paused Bench Press" is a different lift from "Bench Press".
+    || catalog.find((item) => normalizeExerciseName(item.name).includes(normalized))
+    || null;
 }
 
 function formatSessionDate(dateStr) {
@@ -555,6 +557,11 @@ function formatSessionDate(dateStr) {
   if (d.toDateString() === today.toDateString()) return 'Today';
   if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
   return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+// Calendar day in the user's own timezone (toISOString() would give the UTC day).
+function localDateKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 function formatShortDate(dateStr) {
@@ -734,7 +741,9 @@ function addWorkoutLog() {
   const name = state.form.exerciseName.trim();
   if (!name) { showError('Enter or select an exercise name.'); return; }
 
-  const matchedExercise = findCatalogMatch(name);
+  // Exact match only: a fuzzy match would relabel e.g. "Paused Bench Press" as
+  // "Bench Press" once that custom exercise is no longer in the catalog.
+  const matchedExercise = catalog.find((c) => normalizeExerciseName(c.name) === normalizeExerciseName(name));
   const exerciseName = matchedExercise ? matchedExercise.name : name;
   const category = matchedExercise ? matchedExercise.category : 'Small';
 
@@ -831,7 +840,7 @@ function deleteLog(id) {
   state.logs = state.logs.filter((item) => item.id !== id);
   saveLogs().catch((err) => console.error('Failed to persist delete', err));
   render();
-  state.undoTimerId = setTimeout(() => { state.undoEntry = null; state.undoTimerId = null; }, 5000);
+  state.undoTimerId = setTimeout(() => { state.undoEntry = null; state.undoTimerId = null; render(); }, 5000);
 }
 
 function undoDelete() {
@@ -922,7 +931,7 @@ function importFromPaste() {
 }
 
 async function downloadFile(contents, mimeType, extension) {
-  const filename = `just-lift-backup-${new Date().toISOString().slice(0, 10)}.${extension}`;
+  const filename = `just-lift-backup-${localDateKey()}.${extension}`;
 
   // Inside the Android WebView the <a download> + link.click() trick is a no-op:
   // there is no browser download manager, so nothing is ever saved. When running
@@ -932,13 +941,18 @@ async function downloadFile(contents, mimeType, extension) {
   if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
     const { Filesystem, Share } = cap.Plugins;
     try {
-      const { uri } = await Filesystem.writeFile({
-        path: filename,
-        data: contents,
-        directory: 'DOCUMENTS',
-        encoding: 'utf8',     // Encoding.UTF8 — write plain text, not base64
-      });
-      showToast(`Backup saved as ${filename}. You can open it from Files or share it.`);
+      const file = { path: filename, data: contents, encoding: 'utf8' }; // utf8 = plain text, not base64
+      let uri;
+      try {
+        ({ uri } = await Filesystem.writeFile({ ...file, directory: 'DOCUMENTS' }));
+        showToast(`Backup saved as ${filename}. You can open it from Files or share it.`);
+      } catch (docErr) {
+        // Documents isn't writable on Android 10 and older, or when a file of the
+        // same name belongs to an earlier install. Share a private copy instead.
+        console.warn('Documents not writable, sharing from cache', docErr);
+        ({ uri } = await Filesystem.writeFile({ ...file, directory: 'CACHE' }));
+        showToast('Choose where to save your backup.');
+      }
       try {
         await Share.share({
           title: 'Just Lift backup',
@@ -968,10 +982,10 @@ async function downloadFile(contents, mimeType, extension) {
 }
 
 function exportLogsAsJson() {
-  if (state.logs.length === 0 && state.bodyWeightLogs.length === 0) { showError('No data to export yet.'); return; }
+  if (state.logs.length === 0 && state.bodyWeightLogs.length === 0 && state.plan.length === 0 && state.customExercises.length === 0) { showError('No data to export yet.'); return; }
   state.showExportMenu = false;
   showToast('Downloading JSON backup…');
-  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs };
+  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs, plan: state.plan, customExercises: state.customExercises };
   downloadFile(JSON.stringify(payload, null, 2), 'application/json', 'json');
 }
 
@@ -1022,6 +1036,31 @@ function exportLogsAsText() {
   downloadFile(lines.join('\n'), 'text/plain', 'txt');
 }
 
+// Plan and custom exercises from a JSON backup, validated. Both are absent from
+// backups made before v1.5.
+function readBackupExtras(parsed) {
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const isName = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 200;
+  const int = (v, fallback, max) => (Number.isInteger(v) && v >= 1 && v <= max ? v : fallback);
+  const cat = (v) => (v === 'Big' ? 'Big' : 'Small');
+  const seen = new Set();
+  const customExercises = list(parsed.customExercises)
+    .filter(ex => isName(ex?.name) && !seen.has(ex.name.trim().toLowerCase()) && seen.add(ex.name.trim().toLowerCase()))
+    .slice(0, 500)
+    .map(ex => ({ name: ex.name.trim(), category: cat(ex.category), equipment: isName(ex.equipment) ? ex.equipment : 'Other', custom: true }));
+  const plan = list(parsed.plan)
+    .filter(day => Array.isArray(day?.exercises))
+    .slice(0, 100)
+    .map((day, i) => ({
+      dayNumber: i + 1,
+      title: typeof day.title === 'string' ? day.title.slice(0, 200) : `Day ${i + 1}`,
+      exercises: day.exercises.filter(ex => isName(ex?.name)).slice(0, 100).map(ex => ({
+        name: ex.name, sets: int(ex.sets, 3, 20), repMin: int(ex.repMin, 8, 999), repMax: int(ex.repMax, 12, 999), category: cat(ex.category),
+      })),
+    }));
+  return { plan, customExercises };
+}
+
 function importLogsFromJson() {
   const input = document.createElement('input');
   input.type = 'file';
@@ -1054,6 +1093,7 @@ function importLogsFromJson() {
       if (parsed?.version !== 1 || !Array.isArray(parsed?.logs)) { showError('File format not recognised.'); return; }
       if (parsed.logs.length > 10000) { showError('Backup too large — max 10,000 entries.'); return; }
       const valid = parsed.logs.filter((row) => {
+        if (!row) return false;
         if (typeof row.id !== 'string' || !row.id.trim()) return false;
         if (typeof row.exercise_name !== 'string' || !row.exercise_name.trim()) return false;
         if (row.exercise_name.length > 200) return false;
@@ -1064,7 +1104,13 @@ function importLogsFromJson() {
         if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
         return true;
       });
-      if (valid.length === 0) { showError('No valid entries found in that backup file.'); return; }
+      const { plan, customExercises } = readBackupExtras(parsed);
+      const newCustom = customExercises.filter(ex => !catalog.some(c => c.name.toLowerCase() === ex.name.toLowerCase()));
+      // Never overwrite a plan the user already has.
+      const restorePlan = plan.length > 0 && state.plan.length === 0;
+      const hasBodyWeight = Array.isArray(parsed.bodyWeightLogs) && parsed.bodyWeightLogs.length > 0;
+      const hasExtras = hasBodyWeight || restorePlan || newCustom.length > 0;
+      if (valid.length === 0 && !hasExtras) { showError('Nothing new to import from that backup file.'); return; }
       const existingIds = new Set(state.logs.map((l) => l.id));
       const seenIds = new Set();
       const toAdd = valid
@@ -1080,17 +1126,19 @@ function importLogsFromJson() {
           reps: row.reps ?? null,
           set_count: row.set_count,
           note: typeof row.note === 'string' ? row.note.slice(0, 500) : null,
+          drop_weight_kg: Number.isFinite(row.drop_weight_kg) && row.drop_weight_kg >= 0 && row.drop_weight_kg <= 1000 ? row.drop_weight_kg : null,
+          drop_reps: Number.isInteger(row.drop_reps) && row.drop_reps >= 1 && row.drop_reps <= 999 ? row.drop_reps : null,
           logged_at: row.logged_at,
           pr: row.pr === true,
         }));
-      if (toAdd.length === 0 && !parsed.bodyWeightLogs?.length) { showError('All entries in that backup already exist.'); return; }
+      if (toAdd.length === 0 && !hasExtras) { showError('All entries in that backup already exist.'); return; }
       state.logs = [...state.logs, ...toAdd].sort((a, b) => new Date(b.logged_at).getTime() - new Date(a.logged_at).getTime());
       saveLogs().catch(() => {});
 
       // Restore body weight logs — merge by date, backup wins on conflict
       if (Array.isArray(parsed.bodyWeightLogs)) {
         const validBW = parsed.bodyWeightLogs.filter(r =>
-          typeof r.date === 'string' && typeof r.kg === 'number' && Number.isFinite(r.kg) && r.kg > 0 && r.kg < 500
+          /^\d{4}-\d{2}-\d{2}$/.test(r?.date) && typeof r.kg === 'number' && Number.isFinite(r.kg) && r.kg > 0 && r.kg < 500
         );
         const bwMap = new Map(state.bodyWeightLogs.map(r => [r.date, r]));
         for (const r of validBW) bwMap.set(r.date, r);
@@ -1098,9 +1146,19 @@ function importLogsFromJson() {
         saveBodyWeightLogs();
       }
 
+      if (newCustom.length > 0) {
+        state.customExercises.push(...newCustom);
+        saveCustomExercises();
+        rebuildCatalog();
+      }
+      if (restorePlan) {
+        state.plan = plan;
+        savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+      }
+
       state.activeTab = TAB.history;
       render();
-      alert(`Imported ${toAdd.length} entries (${valid.length - toAdd.length} already existed).`);
+      alert(`Imported ${toAdd.length} entries (${valid.length - toAdd.length} already existed).${restorePlan ? ' Your plan was restored.' : ''}`);
     };
     reader.onerror = () => showError('Failed to read the file. Please try again.');
     reader.readAsText(file);
@@ -1224,13 +1282,15 @@ function finishPlanEdit() {
 function startRestTimer(isHeavy) {
   const duration = isHeavy ? 180 : 90;
   clearInterval(state._timerInterval);
-  state.restTimer = { active: true, remaining: duration, total: duration };
+  state.restTimer = { active: true, remaining: duration, total: duration, endsAt: Date.now() + duration * 1000 };
   state._timerInterval = setInterval(tick, 1000);
   updateTimerBar();
 }
 
 function tick() {
-  state.restTimer.remaining--;
+  if (!state.restTimer.active) return;
+  // Measured against the clock: Android pauses JS timers while the screen is off.
+  state.restTimer.remaining = Math.max(0, Math.ceil((state.restTimer.endsAt - Date.now()) / 1000));
   if (state.restTimer.remaining <= 0) {
     clearInterval(state._timerInterval);
     state._timerInterval = null;
@@ -1250,6 +1310,7 @@ function stopRestTimer() {
 function updateTimerBar() {
   const bar = document.getElementById('rest-timer-bar');
   if (!bar) return;
+  document.body.classList.toggle('timer-active', state.restTimer.active);
   if (!state.restTimer.active) { bar.hidden = true; return; }
   bar.hidden = false;
   const mins = Math.floor(state.restTimer.remaining / 60);
@@ -1341,7 +1402,7 @@ function renderWorkoutsPerWeekChart() {
     if (days === 0) return '';
     const barH = Math.max(r * 2, (days / 7) * plotH);
     const y = baseY - barH;
-    const tip = `${formatShortDate(weekStart.toISOString())}: ${days} day${days !== 1 ? 's' : ''}`;
+    const tip = `${formatShortDate(localDateKey(weekStart))}: ${days} day${days !== 1 ? 's' : ''}`;
     const cls = isThis ? 'wk-bar wk-bar-now' : 'wk-bar';
     return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="${r}" class="${cls}"><title>${escapeHtml(tip)}</title></rect>
       <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" class="chart-pt-label${isThis ? ' wk-now-label' : ''}">${days}</text>`;
@@ -1804,7 +1865,6 @@ function renderLog(comparison) {
       <div class="page-title">${isEditing ? 'Edit Set' : 'Log Set'}</div>
     </div>
     <div class="log-stack">
-      ${state.errorMessage ? `<div class="error-banner">${escapeHtml(state.errorMessage)}</div>` : ''}
       <button class="exercise-picker-btn" data-action="open-picker">
         <div class="picker-btn-inner">
           <div class="picker-btn-kicker">Exercise</div>
@@ -1883,7 +1943,7 @@ function renderHistory(stats) {
     </div>
     <div class="storage-bar">
       <span class="storage-dot ${state.storageReady ? 'green' : 'orange'}"></span>
-      ${state.loading ? 'Loading…' : state.storageReady ? 'IndexedDB active' : 'Fallback storage'}
+      ${state.loading ? 'Loading…' : state.storageReady ? 'Saved on this device' : 'Limited storage — export a backup'}
     </div>
     ${state.undoEntry ? `
       <div style="padding: 0 1.1rem 0.75rem;">
@@ -2034,7 +2094,7 @@ function renderStatsExerciseResults() {
 
 function renderStats() {
   const entries = state.bodyWeightLogs;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = localDateKey();
   const todayEntry = entries.find(e => e.date === todayStr);
   const recent = entries.slice(0, 5);
   const selected = state.statsProgressExercise;
@@ -2130,9 +2190,28 @@ function renderStats() {
       <div class="stats-section-block">
         <div class="stats-section-label">Help</div>
         <button class="ghost-btn" data-action="replay-tutorial">Replay app tour</button>
-        <a class="ghost-btn help-link" href="http://adamnix.com/privacy" target="_blank" rel="noopener">Privacy policy</a>
+        <a class="ghost-btn help-link" href="https://adamnix.com/privacy" target="_blank" rel="noopener">Privacy policy</a>
       </div>
     </div>`;
+}
+
+// render() replaces the whole DOM, including when a toast times out. Put focus and
+// the caret back so the keyboard doesn't close while the user is typing.
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || !app.contains(el) || !el.matches('input, textarea')) return null;
+  const { field, planDay, planEx, planField } = el.dataset;
+  const selector = field
+    ? `[data-field="${field}"]`
+    : `[data-plan-day="${planDay}"][data-plan-field="${planField}"]${planEx !== undefined ? `[data-plan-ex="${planEx}"]` : ''}`;
+  return { selector, start: el.selectionStart, end: el.selectionEnd };
+}
+
+function restoreFocus(focus) {
+  const el = focus && app.querySelector(focus.selector);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (focus.start != null) el.setSelectionRange(focus.start, focus.end);
 }
 
 function render() {
@@ -2150,7 +2229,12 @@ function render() {
   } else if (state.activeTab === TAB.stats) {
     tabContent = renderStats();
   }
-  app.innerHTML = tabContent + renderPicker() + renderWelcomeCard() + (state.toastMessage ? `<div class="app-toast">${escapeHtml(state.toastMessage)}</div>` : '');
+  const focus = captureFocus();
+  const notice = state.errorMessage
+    ? `<div class="app-toast app-toast--error" role="alert">${escapeHtml(state.errorMessage)}</div>`
+    : state.toastMessage ? `<div class="app-toast" role="status">${escapeHtml(state.toastMessage)}</div>` : '';
+  app.innerHTML = tabContent + renderPicker() + renderWelcomeCard() + notice;
+  restoreFocus(focus);
   updateBottomNav();
   updateTimerBar();
 }
@@ -2439,6 +2523,15 @@ if (window.Capacitor?.isNativePlatform?.()) {
     handleBackButton(() => AppPlugin.exitApp());
   });
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    tick();
+  } else if (state.planEditMode) {
+    // Android may kill the app in the background; don't lose unsaved plan edits.
+    savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+  }
+});
 
 if ('serviceWorker' in navigator && !window.Capacitor) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
