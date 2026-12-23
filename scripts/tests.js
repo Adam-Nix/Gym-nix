@@ -61,7 +61,8 @@ function escapeHtml(value) {
 
 // --- normalizeExerciseName ---
 function normalizeExerciseName(value) {
-  return String(value || '').toLowerCase().replaceAll(/[^a-z0-9]/g, '');
+  const name = String(value || '').normalize('NFC').toLowerCase();
+  return name.replace(/[^\p{L}\p{M}\p{N}]/gu, '') || name.trim();
 }
 
 // --- buildCatalog + MASTER_EXERCISES (abbreviated for tests) ---
@@ -175,17 +176,6 @@ function isNewPersonalBest(logs, exerciseName, weightKg, reps) {
   return e1rm > bestPrior + 1e-9;
 }
 
-function getPersonalBestsByExercise(logs) {
-  const pbs = new Map();
-  for (const log of logs) {
-    const e1rm = estimateOneRepMax(log.weight_kg, log.reps);
-    if (e1rm == null) continue;
-    const current = pbs.get(log.exercise_name) ?? 0;
-    if (e1rm > current) pbs.set(log.exercise_name, e1rm);
-  }
-  return pbs;
-}
-
 // --- Input validation (mirrors addWorkoutLog logic) ---
 function validateLogInput(exerciseName, weightKgStr, repsStr, setCountStr) {
   const name = (exerciseName || '').trim();
@@ -212,7 +202,7 @@ function validateLogInput(exerciseName, weightKgStr, repsStr, setCountStr) {
 
 // --- Body weight validation ---
 function validateBodyWeight(value) {
-  const kg = Number.parseFloat(value);
+  const kg = value.trim() ? Number(value.trim().replace(',', '.')) : Number.NaN;
   return !Number.isNaN(kg) && kg > 0 && kg <= 500;
 }
 
@@ -475,30 +465,6 @@ group('isNewPersonalBest — e1RM-based PR detection', () => {
     ];
     ok(isNewPersonalBest(mixedLogs, 'Bench Press', 100, 5), 'BP e1RM up is a PR');
     notOk(isNewPersonalBest(mixedLogs, 'Squats', 120, 5), 'same Squat e1RM is not a PR');
-  });
-});
-
-group('getPersonalBestsByExercise — best e1RM per exercise', () => {
-  test('returns best estimated 1RM per exercise', () => {
-    const logs = [
-      makeLog({ exercise_name: 'Bench Press', weight_kg: 100, reps: 1 }), // 100
-      makeLog({ exercise_name: 'Bench Press', weight_kg: 90, reps: 8 }),  // ≈114
-      makeLog({ exercise_name: 'Squats', weight_kg: 120, reps: 1 }),      // 120
-    ];
-    const pbs = getPersonalBestsByExercise(logs);
-    ok(Math.abs(pbs.get('Bench Press') - 114) < 0.5, '90×8 e1RM beats 100×1');
-    eq(pbs.get('Squats'), 120);
-  });
-  test('ignores null weight entries', () => {
-    const pbs = getPersonalBestsByExercise([makeLog({ exercise_name: 'Plank', weight_kg: null })]);
-    eq(pbs.get('Plank'), undefined);
-  });
-  test('empty logs → empty map', () => {
-    eq(getPersonalBestsByExercise([]).size, 0);
-  });
-  test('single entry → its e1RM', () => {
-    const pbs = getPersonalBestsByExercise([makeLog({ weight_kg: 75, reps: 1 })]);
-    eq(pbs.get('Bench Press'), 75);
   });
 });
 
@@ -863,20 +829,6 @@ group('Edge cases — boundary & weird input handling', () => {
   });
 });
 
-group('Import size limit', () => {
-  test('file with exactly 10000 rows: all pass size check', () => {
-    const MAX = 10000;
-    ok(MAX <= 10000, 'exactly 10000 should be allowed');
-  });
-  test('file with 10001 rows: should be rejected', () => {
-    const count = 10001;
-    ok(count > 10000, '10001 should exceed limit');
-  });
-  test('empty file: 0 rows passes size check', () => {
-    ok(0 <= 10000);
-  });
-});
-
 // These read the real source, so they can't drift from the app.
 group('Starter plans — every exercise exists in the catalog', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
@@ -896,7 +848,7 @@ group('Starter plans — every exercise exists in the catalog', () => {
 group('Clear logging: the button and boxes match what a press does', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
   const names = ['normalizeExerciseName', 'escapeHtml', 'localDateKey', 'kgToDisplay', 'fmtWeight', 'estimateOneRepMax',
-    'getPersonalBestsByExercise', 'workoutSetsDone', 'workoutIndexFor', 'targetWorkoutExercise', 'setSummary', 'setsToday',
+    'findByName', 'personalRecordIds', 'earlierLogs', 'workoutSetsDone', 'workoutIndexFor', 'targetWorkoutExercise', 'setSummary', 'setsToday',
     'renderSets', 'renderBestSet', 'renderGoal', 'saveLabel', 'showSetsInput'];
   const code = names.map((n) => src.match(new RegExp(`\\nfunction ${n}\\([\\s\\S]*?\\n}`))[0]).join('\n');
   const load = (state) => new Function('state', `const LB_PER_KG = 2.2046226218, renderSuggestion = () => '', renderWarmups = () => '';${code}\nreturn { ${names.join(', ')} };`)(state);
@@ -932,7 +884,7 @@ group('Clear logging: the button and boxes match what a press does', () => {
     eq((app.renderSets().match(/edit-log/g) || []).length, 1);
   });
   test('target is reps in a workout, best set otherwise', () => {
-    ok(load(guided()).renderGoal('80 kg × 8 reps').includes('8–12 reps'));
+    ok(load(guided()).renderGoal().includes('8–12 reps'));
     ok(load(base()).renderBestSet({ best: log('a') }).includes('80 kg × 8 reps'));
   });
 });
@@ -949,6 +901,7 @@ group('Rest per exercise (real source)', () => {
       const localStorage = { getItem: (k) => storage[k] ?? null, setItem: (k, v) => { storage[k] = v; } };
       ${between('function normalizeExerciseName', 'function escapeHtml')}
       ${between('function workoutSetsDone', 'function workoutSetsLeft')}
+      ${between('function workoutIndexFor', '// The plan exercise the next logged set')}
       ${between('function isRestSeconds', '// The rest change being made')}
       ${between('function readBackupExtras', 'function importLogsFromJson')}
       return { restFor, rememberRest, readRestMemory, loadRestMemory, readBackupExtras, workoutSetNumber };`)(state, storage);
@@ -1026,8 +979,8 @@ group('Suggested weight and warm-ups', () => {
   const catalog = [['Bench', 'Barbell'], ['Raise', 'Dumbbell'], ['Row', 'Machine'], ['Pull Up', 'Bodyweight']].map(([name, equipment]) => ({ name, equipment }));
 
   // rows: [weight in the unit on screen, reps, set_count, extra], oldest first, all on one day.
-  const suggest = (rows, { unit = 'kg', name = 'Bench', sets = 3, repMin = 6, repMax = 8, workout = null, older = [] } = {}) => {
-    const state = { unit, logs: [], workout };
+  const suggest = (rows, { unit = 'kg', name = 'Bench', sets = 3, repMin = 6, repMax = 8, workout = null, older = [], plan = [] } = {}) => {
+    const state = { unit, logs: [], workout, plan: [{ exercises: plan.map(([min, max]) => ({ name, sets, repMin: min, repMax: max })) }] };
     const api = make(state, catalog);
     const add = (list, date) => list.forEach(([w, reps, n = 1, extra], i) => state.logs.unshift({
       id: `${date}-${i}`, exercise_name: name, weight_kg: api.displayToKg(w), reps, set_count: n, logged_at: `${date}T12:0${i}:00`, ...extra,
@@ -1094,9 +1047,55 @@ group('Suggested weight and warm-ups', () => {
     is(suggest([[185, 7, 3]], { unit: 'lb' }), 185, 8);
   });
   test('kg history shown in lb is tidied, and the other way round', () => {
-    is(suggest([[220.5, 8, 3]], { unit: 'lb' }), 225, 6);
-    is(suggest([[220.5, 6, 3]], { unit: 'lb' }), 220, 7);
-    is(suggest([[47.627, 6, 3]], { name: 'Row' }), 47.5, 7);
+    const in100kg = { weight_kg: 100 };
+    is(suggest([[0, 8, 3, in100kg]], { unit: 'lb' }), 225, 6);
+    is(suggest([[0, 6, 3, in100kg]], { unit: 'lb' }), 220, 7);
+    is(suggest([[47.627, 6, 3]], { name: 'Row' }), 47.5, 7); // 105 lb
+    is(suggest([[24.948, 8, 3]], { name: 'Row' }), 27.5, 6); // 55 lb: not 25, which is the same weight
+  });
+  test('an odd weight that was really used stays as it is', () => {
+    for (const w of [22.7, 22.3, 81.25, 20.4]) is(suggest([[w, 6, 3]], { name: 'Row' }), w, 7);
+    is(suggest([[220.5, 6, 3]], { unit: 'lb' }), 220.5, 7);
+  });
+  test('more weight is the next step up, never two', () => {
+    const up = (w, unit, name = 'Row') => suggest([[w, 8, 3]], { unit, name }).weight;
+    eq([3, 5, 8, 10, 12].map(w => up(w, 'lb')), [5, 10, 10, 15, 15]);
+    eq([2, 2.5, 4, 81, 82.5].map(w => up(w, 'kg')), [2.5, 5, 5, 82.5, 85]);
+  });
+
+  test('more reps than the range: more weight, never back to an old lighter one', () => {
+    const o = { name: 'Row', repMin: 8, repMax: 12 };
+    is(suggest([[25, 16, 3]], { ...o, older: [[20, 10, 3]] }), 27.5, 8);
+    is(suggest([[20, 15, 3]], { ...o, older: [[20, 10, 3]] }), 22.5, 8);
+    is(suggest([[20, 15, 3]], o), 22.5, 8);
+  });
+  test('a lighter day with far more reps does not set the heavy weight', () => {
+    is(suggest([[90, 15, 3]], { repMin: 5, repMax: 5, older: [[140, 5, 3]] }), 142.5, 5);
+    eq(suggest([[90, 15, 3]], { repMin: 5, repMax: 5 }), null);
+  });
+
+  // Heavy day 5 reps, light day 10 to 12, of the same lift.
+  const heavyLight = [[5, 5], [10, 12]];
+  test('heavy and light day: each gets its own weight', () => {
+    const light = suggest([[100, 5, 3]], { repMin: 10, repMax: 12, older: [[60, 10, 3]], plan: heavyLight });
+    is(light, 60, 11); ok(light.reason.startsWith('Last time in this rep range: 3 sets of 10.'), light.reason);
+    is(suggest([[60, 12, 3]], { repMin: 5, repMax: 5, older: [[100, 5, 3]], plan: heavyLight }), 102.5, 5);
+  });
+  test('heavy day only so far: no advice for the light day, and the other way round', () => {
+    eq(suggest([[100, 5, 3]], { repMin: 10, repMax: 12, plan: heavyLight }), null);
+    eq(suggest([[60, 12, 3]], { repMin: 5, repMax: 5, plan: heavyLight }), null);
+  });
+  test('a heavy day that is in no plan does not count either', () => {
+    is(suggest([[100, 3, 3]], { older: [[80, 7, 3]] }), 80, 8);
+    eq(suggest([[120, 1, 3]]), null);
+  });
+  test('well short after a good day at about this weight: a little less', () => {
+    is(suggest([[82.5, 3, 3]], { older: [[80, 8, 3]], plan: [[6, 8]] }), 77.5, 6);
+    is(suggest([[82.5, 2, 3]], { older: [[80, 8, 3]] }), 77.5, 6);
+  });
+  test('bodyweight above or below the range still counts', () => {
+    is(suggest([[null, 15, 3]], { name: 'Pull Up' }), null, 8);
+    is(suggest([[null, 2, 3]], { name: 'Pull Up' }), null, 6);
   });
 
   const steps = (weight, equipment = 'Barbell', unit = 'kg') => make({ unit, logs: [] }, catalog).warmupSteps(weight, equipment).map(s => `${s.weight}x${s.reps}`);
@@ -1124,7 +1123,7 @@ group('Suggested weight and warm-ups', () => {
 // Runs the real functions from web-app.js.
 group('Supersets and RIR (real source)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
-  const names = ['workoutSetsDone', 'workoutIndexFor', 'recordWorkoutSet', 'restFollowsNextSet', 'isRestSeconds', 'readRestMemory', 'restKey', 'nextWorkoutIndex', 'supersetRange', 'supersetTurn', 'supersetPartner', 'restStartsAfter', 'normalizeSupersets', 'toggleSuperset', 'removeExerciseFromDay', 'readRir', 'fmtRir', 'readBackupExtras', 'parseTextImport'];
+  const names = ['workoutSetsDone', 'workoutIndexFor', 'recordWorkoutSet', 'restFollowsNextSet', 'isRestSeconds', 'readRestMemory', 'findByName', 'nextWorkoutIndex', 'supersetRange', 'supersetTurn', 'supersetPartner', 'restStartsAfter', 'normalizeSupersets', 'toggleSuperset', 'removeExerciseFromDay', 'readRir', 'fmtRir', 'readBackupExtras', 'parseTextImport'];
   const code = names.map(n => src.match(new RegExp(`function ${n}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
   const real = (state) => new Function('state', `
     const REST_MAX = 600, render = () => {}, findCatalogMatch = () => null, generateId = () => 'id';
@@ -1214,11 +1213,13 @@ group('Supersets and RIR (real source)', () => {
     const { readRir, fmtRir } = real({});
     eq(readRir(0), 0); eq(readRir(10), 10);
     for (const bad of [-1, 11, 1.5, '2', null, undefined]) eq(readRir(bad), null);
-    eq(fmtRir(0), '0 RIR'); eq(fmtRir(4), '4+ RIR');
+    eq(fmtRir(0), '0 in reserve'); eq(fmtRir(4), '4+ in reserve');
   });
   test('text export lines with RIR import again', () => {
-    const { entries, skipped } = real({}).parseTextImport('Bench Press, 80, 8, 1, 15/04/2025   # drop 60kg × 8 · 4+ RIR · easy');
-    eq(skipped.length, 0); eq(entries[0].reps, 8); eq(entries[0].weight_kg, 80);
+    for (const rir of ['4+ RIR', '4+ in reserve']) { // before and since 1.7
+      const { entries, skipped } = real({}).parseTextImport(`Bench Press, 80, 8, 1, 15/04/2025   # drop 60kg × 8 · ${rir} · easy`);
+      eq(skipped.length, 0); eq(entries[0].reps, 8); eq(entries[0].weight_kg, 80);
+    }
   });
 });
 
@@ -1255,6 +1256,9 @@ group('Stats charts, body fat and muscle', () => {
       }
     }
   });
+  test('weights that all round to 0 still give the axis a height', () => {
+    for (const vals of [[0], [0, 0, 0]]) { const { lo, hi } = app.axisRange(vals, 0); ok(lo === 0 && hi > 0, `${lo}-${hi}`); }
+  });
   test('longer breaks get wider gaps, and points fill the width', () => {
     const xs = app.chartXs(['2026-01-01', '2026-01-03', '2026-02-01'], 0, 200);
     ok(xs[2] - xs[1] > xs[1] - xs[0] && xs[1] - xs[0] >= 14 && Math.abs(xs[2] - 200) < 0.01, String(xs));
@@ -1264,6 +1268,166 @@ group('Stats charts, body fat and muscle', () => {
     same(app.bodyWeightEntry('2026-01-01', 80, 0, null), { date: '2026-01-01', kg: 80, fatPct: 0 });
     for (const bad of [-1, 76, NaN, '20', null, undefined, {}]) same(app.bodyWeightEntry('2026-01-01', 80, bad), { date: '2026-01-01', kg: 80 });
     for (const bad of [0, -5, 80, NaN, '36', Infinity]) same(app.bodyWeightEntry('2026-01-01', 80, undefined, bad), { date: '2026-01-01', kg: 80 });
+  });
+});
+
+// Starts the whole real app on a stand-in page, for what goes through several functions.
+group('Whole app (real source)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8')
+    .replace(/\nrender\(\);\ninitializeStorage\(\);\ninitAlerts\(\);\s*$/, '');
+  const boot = (over = {}) => {
+    const page = { innerHTML: '', contains: () => false, querySelector: () => null };
+    const document = {
+      getElementById: (id) => (id === 'app' ? page : null), addEventListener() {}, querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => ({ addEventListener(_, fn) { this.change = fn; }, click() { document.input = this; } }),
+    };
+    const storage = {};
+    const localStorage = { getItem: (k) => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); }, removeItem: (k) => { delete storage[k]; } };
+    const clock = { ms: 10000 };
+    const alerts = [];
+    class FileReader { readAsText(text) { this.result = text; this.onload(); } }
+    const run = new Function('document', 'window', 'navigator', 'localStorage', 'performance', 'alert', 'confirm', 'FileReader', 'setTimeout', 'setInterval',
+      `${src}\nsaveLogs = async () => {}; savePlanToDb = async () => {};\nreturn (code) => eval(code);`)(
+      document, { addEventListener() {} }, {}, localStorage, { now: () => clock.ms }, (m) => alerts.push(m), () => true, FileReader, () => 0, () => 0);
+    const state = run('state');
+    Object.assign(state, { loading: false, ...over });
+    return {
+      run, state, page, storage, alerts,
+      wait: (ms) => { clock.ms += ms; },
+      fill: (form) => Object.assign(state.form, form),
+      log(form = {}) { clock.ms += 1000; Object.assign(state.form, form); run('addWorkoutLog()'); return state.logs[0]; },
+      importFile(text) { run('importLogsFromJson()'); document.input.files = [text]; document.input.change(); },
+    };
+  };
+  const set = (id, exercise_name, weight_kg, reps, logged_at = '2026-01-05T12:00:00Z') => ({ id, exercise_name, weight_kg, reps, set_count: 1, logged_at });
+  const plan = (...names) => [{ dayNumber: 1, title: 'A', exercises: names.map(name => ({ name, sets: 3, repMin: 6, repMax: 8, category: 'Big' })) }];
+  const custom = (app, ...names) => { app.state.customExercises = names.map(name => ({ name, category: 'Small', equipment: 'Other', custom: true })); app.run('rebuildCatalog()'); };
+
+  test('names: any alphabet, and catalog names as before', () => {
+    const { run } = boot();
+    const key = run('normalizeExerciseName');
+    for (const name of run('catalog').map(c => c.name)) eq(key(name), name.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    eq(key('Жим лёжа'), 'жимлёжа'); eq(key('ベンチ プレス'), 'ベンチプレス'); eq(key('ضغط الصدر'), 'ضغطالصدر');
+    eq(key('Cafe\u0301'), key('Café')); eq(key(' 🔥 '), '🔥'); eq(key('  '), '');
+    ok(key('Жим лёжа') !== key('Присед'));
+  });
+  test('non-Latin exercises keep their own sets', () => {
+    const app = boot();
+    custom(app, 'Жим лёжа', 'Присед', 'ベンチプレス', 'スクワット');
+    for (const exerciseName of ['Присед', 'スクワット', 'Πιέσεις']) eq(app.log({ exerciseName, weightKg: '80', reps: '5' }).exercise_name, exerciseName);
+    eq(app.run("findCatalogMatch('присед')").name, 'Присед');
+  });
+  test('non-Latin exercises in a workout are told apart', () => {
+    const app = boot({ plan: plan('Жим лёжа', 'Присед') });
+    app.run('startWorkout(1)'); app.run('goToWorkoutExercise(1)');
+    const { id } = app.log({ weightKg: '100', reps: '5' });
+    eq(app.state.workout.exercises.map(ex => ex.logIds), [[], [id]]);
+  });
+  test('the exact name wins over one spelled nearly the same', () => {
+    const app = boot({ plan: plan('Press up', 'Press-up') });
+    custom(app, 'Press up', 'Press-up');
+    eq(app.log({ exerciseName: 'Press-up', reps: '5' }).exercise_name, 'Press-up');
+    app.run('startWorkout(1)');
+    eq(app.run("workoutIndexFor('Press-up')"), 1); eq(app.run("workoutIndexFor('PRESS UP')"), 0);
+  });
+
+  test('editing a set to another exercise moves its credit, and is saved', () => {
+    const app = boot({ plan: plan('Bench Press', 'Squats') });
+    app.run('startWorkout(1)');
+    const { id } = app.log({ weightKg: '80', reps: '8' });
+    const credit = () => app.state.workout.exercises.map(ex => ex.logIds.length);
+    const saved = () => JSON.parse(app.storage['just-lift-active-workout-v1']).exercises.map(ex => ex.logIds.length);
+    const edit = (exerciseName) => { app.run(`startEditLog('${id}')`); app.log({ exerciseName }); eq(app.state.logs[0].exercise_name, exerciseName); };
+    eq(credit(), [1, 0]);
+    edit('Squats'); eq([credit(), saved()], [[0, 1], [0, 1]]);
+    edit('Plank'); eq([credit(), saved()], [[0, 0], [0, 0]]);
+    edit('Bench Press'); eq([credit(), saved()], [[1, 0], [1, 0]]);
+  });
+  test('an older set edited during a workout gets no credit', () => {
+    const app = boot({ plan: plan('Bench Press'), logs: [set('old', 'Plank', null, 30)] });
+    app.run('startWorkout(1)'); app.run("startEditLog('old')"); app.log({ exerciseName: 'Bench Press' });
+    eq(app.state.workout.exercises[0].logIds, []);
+  });
+
+  test('a double tap saves one set, the next real set still counts', () => {
+    const app = boot();
+    app.log({ exerciseName: 'Bench Press', weightKg: '80', reps: '8' });
+    app.wait(300); app.run('addWorkoutLog()'); eq(app.state.logs.length, 1);
+    app.wait(300); app.run('addWorkoutLog()'); eq(app.state.logs.length, 2);
+  });
+  test('a double tap on Save changes does not log a set', () => {
+    const app = boot({ plan: plan('Bench Press') });
+    app.run('startWorkout(1)');
+    const { id } = app.log({ weightKg: '80', reps: '8' });
+    app.run(`startEditLog('${id}')`); app.log({ reps: '7' }); app.run('addWorkoutLog()');
+    eq(app.state.logs.map(l => l.reps), [7]);
+  });
+  test('an error message does not block the corrected press', () => {
+    const app = boot();
+    app.log({ exerciseName: 'Bench Press', reps: 'x' }); app.fill({ reps: '8' }); app.run('addWorkoutLog()');
+    eq(app.state.logs.length, 1);
+  });
+
+  test('a decimal comma works for lifts, drop sets, plates and the unit switch', () => {
+    const app = boot();
+    const l = app.log({ exerciseName: 'Bench Press', weightKg: '80,5', reps: '8', dropWeightKg: '60,25' });
+    eq([l.weight_kg, l.drop_weight_kg], [80.5, 60.25]);
+    app.log({ exerciseName: 'Bench Press', weightKg: '80abc', reps: '8' }); eq(app.state.logs.length, 1);
+    app.log({ exerciseName: 'Bench Press', weightKg: '1,000', reps: '8' }); eq(app.state.logs.length, 1);
+    app.fill({ plateWeight: '102,5' }); ok(app.run('renderPlateResult()').includes('1×1.25kg'));
+  });
+  test('body weight: comma yes, trailing letters no', () => {
+    const app = boot();
+    for (const bad of ['80abc', '', '0', '-5', '501']) { app.fill({ bodyWeightKg: bad }); app.run('logBodyWeight()'); eq(app.state.bodyWeightLogs.length, 0); }
+    app.fill({ bodyWeightKg: '80,5', bodyMuscle: '40,5' }); app.run('logBodyWeight()');
+    eq([app.state.bodyWeightLogs[0].kg, app.state.bodyWeightLogs[0].muscleKg], [80.5, 40.5]);
+  });
+
+  test('prefill agrees with the advice, and Last means last time', () => {
+    const app = boot({ plan: plan('Bench Press'), logs: [set('heavy', 'Bench Press', 100, 3, '2026-01-08T12:00:00Z'), set('fit', 'Bench Press', 80, 7)] });
+    app.run('startWorkout(1)');
+    eq([app.state.form.weightKg, app.state.form.reps], ['80', '8']);
+    ok(app.page.innerHTML.includes('Why 80 kg?') && app.page.innerHTML.includes('Last: <b>100 kg × 3</b>'));
+    app.log({ weightKg: '85', reps: '8' });
+    ok(app.page.innerHTML.includes('Last: <b>100 kg × 3</b>') && !app.page.innerHTML.includes('toggle-why'));
+    eq(app.state.form.weightKg, '85');
+  });
+  test('first time ever: no Last', () => {
+    const app = boot({ plan: plan('Bench Press') });
+    app.run('startWorkout(1)'); app.log({ weightKg: '80', reps: '8' });
+    notOk(app.page.innerHTML.includes('Last:'));
+  });
+
+  test('PR badge: only on sets that beat the earlier best', () => {
+    const app = boot({ logs: [set('e', 'Bench Press', 82.5, 8), set('d', 'Bench Press', 70, 8), set('c', 'Bench Press', 80, 8), set('b', 'Bench Press', 80, 8), set('a', 'Bench Press', 60, 8), set('p', 'Plank', null, 30)] });
+    eq([...app.run('personalRecordIds()')], ['b', 'e']);
+    eq((app.run('renderHistory(getStats())').match(/pr-badge/g) || []).length, 2);
+  });
+  test('History leaves out a weight that was not entered', () => {
+    const app = boot({ logs: [set('a', 'Plank', null, 30), set('b', 'Bench Press', 80, 1)] });
+    const html = app.run('renderHistory(getStats())');
+    ok(html.includes('>30 reps<') && html.includes('80 kg × 1 rep<') && !html.includes('– kg'));
+  });
+
+  const backup = (logs, extra) => JSON.stringify({ version: 1, logs, ...extra });
+  test('import takes 100,000 entries and refuses more', () => {
+    const rows = Array.from({ length: 100001 }, (_, i) => set(`i${i}`, 'Bench Press', 80, 8));
+    const app = boot();
+    app.importFile(backup(rows)); eq(app.state.logs.length, 0); ok(app.state.errorMessage.includes('100,000'));
+    app.importFile(backup(rows.slice(1))); eq(app.state.logs.length, 100000);
+  });
+  test('a damaged backup is refused, not read as text', () => {
+    const good = backup([set('a', 'Bench Press', 80, 8)]);
+    for (const bad of [good.slice(0, -5), ` \n${good}}`, '[1, 2', '<html>, 1, 2', 'null', '0', '""']) {
+      const app = boot();
+      app.importFile(bad); eq(app.state.logs.length, 0, bad); ok(app.state.errorMessage, bad); eq(app.alerts.length, 0);
+    }
+    const app = boot();
+    app.importFile('Bench Press, 80, 8'); eq(app.state.logs.length, 1); // plain text still works
+  });
+  test('more than 20 sets in a plan comes back as 20', () => {
+    const read = (sets) => boot().run('readBackupExtras')({ plan: [{ title: 'A', exercises: [{ name: 'Bench Press', sets, repMin: 8, repMax: 12 }] }] }).plan[0].exercises[0].sets;
+    eq([1, 20, 25, 0, 2.5, '4', undefined].map(read), [1, 20, 20, 3, 3, 3, 3]);
   });
 });
 
