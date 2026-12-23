@@ -1121,6 +1121,107 @@ group('Suggested weight and warm-ups', () => {
   });
 });
 
+// Runs the real functions from web-app.js.
+group('Supersets and RIR (real source)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const names = ['workoutSetsDone', 'workoutIndexFor', 'recordWorkoutSet', 'restFollowsNextSet', 'isRestSeconds', 'readRestMemory', 'restKey', 'nextWorkoutIndex', 'supersetRange', 'supersetTurn', 'supersetPartner', 'restStartsAfter', 'normalizeSupersets', 'toggleSuperset', 'removeExerciseFromDay', 'readRir', 'fmtRir', 'readBackupExtras', 'parseTextImport'];
+  const code = names.map(n => src.match(new RegExp(`function ${n}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
+  const real = (state) => new Function('state', `
+    const REST_MAX = 600, render = () => {}, findCatalogMatch = () => null, generateId = () => 'id';
+    const normalizeExerciseName = (v) => v.trim().toLowerCase();
+    const goToWorkoutExercise = (i) => { state.workout.index = i; };
+    ${code}
+    return { ${names.join(', ')} };`)(state);
+  // spec: 'A3+ B3 C2' = A and B are a superset, C is on its own.
+  const workout = (spec) => {
+    const state = { logs: [], workout: { index: 0, exercises: spec.split(' ').map(x => ({ name: x[0], sets: Number(x[1]), logIds: [], ...(x[2] ? { superset: true } : {}) })) } };
+    const fns = real(state);
+    let id = 0;
+    const log = (name, set_count = 1) => {
+      state.logs.unshift({ id: `l${++id}`, set_count });
+      const rest = fns.restStartsAfter(fns.recordWorkoutSet(name, `l${id}`));
+      return fns.nextWorkoutIndex() ? rest : false;
+    };
+    const current = () => state.workout.exercises[state.workout.index].name;
+    // Follow the app to the end; '|' marks a rest.
+    const run = () => { let out = ''; for (let i = 0; i < 50 && fns.nextWorkoutIndex(); i++) { out += current(); if (log(current())) out += '|'; } return out; };
+    return { state, fns, log, current, run, jump: (i) => { state.workout.index = i; } };
+  };
+
+  test('normal exercises: one after the other, rest after every set', () => eq(workout('A2 B2').run(), 'A|A|B|B'));
+  test('superset alternates, rests after each round', () => eq(workout('A2+ B2 C1').run(), 'AB|AB|C'));
+  test('three in a superset', () => eq(workout('A2+ B2+ C2').run(), 'ABC|ABC'));
+  test('exercise with fewer sets drops out', () => {
+    eq(workout('A3+ B1 C1').run(), 'AB|A|A|C');
+    eq(workout('A1+ B3').run(), 'AB|B|B');
+  });
+  test('two supersets in a row stay separate', () => eq(workout('A2+ B2 C1+ D1').run(), 'AB|AB|CD'));
+  test('starting a round with the second exercise', () => {
+    const w = workout('A2+ B2'); w.jump(1);
+    eq(w.run(), 'BA|AB');
+  });
+  test('jumping to a normal exercise is respected, then wraps round', () => {
+    const w = workout('A2+ B2 C2'); w.log('A'); w.jump(2);
+    eq(w.run(), 'C|C|B|AB');
+  });
+  test('skipping into a half-done superset picks the one that is behind', () => {
+    const w = workout('A1 B2+ C2'); w.jump(1); w.log('B'); w.jump(0);
+    eq(w.run(), 'A|C|BC');
+  });
+  test('several sets logged at once', () => {
+    const w = workout('A2+ B2');
+    notOk(w.log('A', 2)); eq(w.current(), 'B');
+    ok(w.log('B') && w.current() === 'B');
+  });
+  test('off-plan set keeps the place, and rests', () => {
+    const w = workout('A2+ B2'); w.log('A'); w.jump(0);
+    ok(w.log('Z')); eq(w.current(), 'A');
+  });
+  test('the Rest row shows only when a rest follows', () => {
+    const w = workout('A2+ B2');
+    const follows = () => { w.state.form = { exerciseName: w.current() }; return w.fns.restFollowsNextSet(); };
+    const seen = [];
+    for (let i = 0; i < 4; i++) { seen.push(follows()); w.log(w.current()); }
+    eq(seen, [false, true, false, false]);
+  });
+  test('deleting a set reopens it', () => {
+    const w = workout('A2+ B2'); w.log('A'); w.log('B'); w.log('A');
+    w.state.logs = w.state.logs.filter(l => l.id !== 'l2');
+    ok(w.log('B')); eq(w.current(), 'B'); // two sets of B in a row need a rest
+  });
+  test('a link on the last exercise is ignored and cleaned up', () => {
+    eq(workout('A1 B2+').run(), 'A|B|B');
+    const days = [{ exercises: [{ superset: true }, { superset: true }] }, { exercises: [] }];
+    real({}).normalizeSupersets(days);
+    eq(JSON.stringify(days[0].exercises), '[{"superset":true},{}]');
+  });
+  test('removing an exercise never links two that were not linked', () => {
+    const left = (spec, at) => {
+      const state = { plan: [{ exercises: workout(spec).state.workout.exercises }] };
+      real(state).removeExerciseFromDay(0, at);
+      return state.plan[0].exercises.map(e => e.name + (e.superset ? '+' : '')).join(' ');
+    };
+    eq(left('A1+ B1 C1', 1), 'A C');
+    eq(left('A1+ B1+ C1', 1), 'A+ C');
+    eq(left('A1+ B1+ C1', 2), 'A+ B');
+    eq(left('A1+ B1 C1', 0), 'B C');
+  });
+  test('backup keeps superset links, and only real ones', () => {
+    const { plan } = real({}).readBackupExtras({ plan: [{ title: 'x', exercises: [{ name: 'A', superset: true }, { name: 'B', superset: 'yes' }] }] });
+    eq(plan[0].exercises[0].superset, true); notOk('superset' in plan[0].exercises[1]);
+  });
+  test('RIR is validated and shown', () => {
+    const { readRir, fmtRir } = real({});
+    eq(readRir(0), 0); eq(readRir(10), 10);
+    for (const bad of [-1, 11, 1.5, '2', null, undefined]) eq(readRir(bad), null);
+    eq(fmtRir(0), '0 RIR'); eq(fmtRir(4), '4+ RIR');
+  });
+  test('text export lines with RIR import again', () => {
+    const { entries, skipped } = real({}).parseTextImport('Bench Press, 80, 8, 1, 15/04/2025   # drop 60kg × 8 · 4+ RIR · easy');
+    eq(skipped.length, 0); eq(entries[0].reps, 8); eq(entries[0].weight_kg, 80);
+  });
+});
+
 // ─── Summary ───────────────────────────────────────────────────────────────
 const total = passed + failed;
 console.log(`\n${'─'.repeat(50)}`);
