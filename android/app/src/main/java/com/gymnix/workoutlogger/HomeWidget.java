@@ -200,7 +200,7 @@ public class HomeWidget extends AppWidgetProvider {
 
         // One alarm for when the text goes out of date. It doesn't wake the phone.
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (content.changesAt > 0) alarms.set(AlarmManager.RTC, content.changesAt + 1000, refreshIntent(context));
+        if (content.changesAt > 0) alarms.setWindow(AlarmManager.RTC, content.changesAt + 1000, 10 * 60_000L, refreshIntent(context));
         else alarms.cancel(refreshIntent(context));
     }
 

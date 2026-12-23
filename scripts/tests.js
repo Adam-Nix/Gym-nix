@@ -1453,6 +1453,15 @@ group('Whole app (real source)', () => {
     app.log({ exerciseName: 'Bench Press', weightKg: '1,000', reps: '8' }); eq(app.state.logs.length, 1);
     app.fill({ plateWeight: '102,5' }); ok(app.run('renderPlateResult()').includes('1×1.25kg'));
   });
+  test('Start after a workout was left open since yesterday begins a new one', () => {
+    const app = boot();
+    app.state.plan = [{ dayNumber: 1, title: 'Push', exercises: [{ name: 'Bench Press', sets: 3, repMin: 6, repMax: 8 }] }];
+    app.run('startWorkout(1)'); app.log({ exerciseName: 'Bench Press', weightKg: '80', reps: '8' });
+    app.state.workout.startedAt -= 20 * 3600e3; app.state.plan[0].startedAt = app.state.workout.startedAt;
+    const old = app.state.workout.startedAt;
+    app.run('startFromWidget({ resume: false })');
+    eq([app.state.workout.exercises[0].logIds.length, app.state.plan[0].lastDone, app.state.logs.length], [0, old, 1]);
+  });
   test('body weight: comma yes, trailing letters no', () => {
     const app = boot();
     for (const bad of ['80abc', '', '0', '-5', '501']) { app.fill({ bodyWeightKg: bad }); app.run('logBodyWeight()'); eq(app.state.bodyWeightLogs.length, 0); }
