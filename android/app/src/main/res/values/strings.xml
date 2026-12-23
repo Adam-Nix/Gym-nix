@@ -4,4 +4,33 @@
     <string name="title_activity_main">Just Lift</string>
     <string name="package_name">com.gymnix.workoutlogger</string>
     <string name="custom_url_scheme">com.gymnix.workoutlogger</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_name">Next workout</string>
+    <string name="widget_description">Your next workout and this week, with a Start button.</string>
+    <string name="widget_next">Next: %1$s</string>
+    <string name="widget_next_short">Up next</string>
+    <string name="widget_sets">%1$d of %2$d sets</string>
+    <string name="widget_week">%1$d this week</string>
+    <string name="widget_streak">%1$d day streak</string>
+    <string name="widget_joined">%1$s · %2$s</string>
+    <string name="widget_start">Start</string>
+    <string name="widget_resume">Resume</string>
+    <string name="widget_start_label">Start %1$s</string>
+    <string name="widget_resume_label">Resume %1$s</string>
+    <string name="widget_no_plan">Pick a plan</string>
+    <string name="widget_no_plan_sub">Tap to choose one</string>
+    <string name="widget_open_first">Tap to open the app</string>
+    <string name="widget_label">Just Lift. %1$s, %2$s. %3$s</string>
+    <plurals name="widget_exercises">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <plurals name="widget_week_long">
+        <item quantity="one">%1$d workout this week</item>
+        <item quantity="other">%1$d workouts this week</item>
+    </plurals>
+    <!-- Example for the widget picker -->
+    <string name="widget_example_title">Next: Pull</string>
+    <string name="widget_example_sub">5 exercises · 2 this week</string>
 </resources>

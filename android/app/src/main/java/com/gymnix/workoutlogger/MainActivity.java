@@ -8,6 +8,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(HomeWidgetPlugin.class); // must come before super.onCreate()
         super.onCreate(savedInstanceState);
         getBridge().getWebView().setHapticFeedbackEnabled(false);
     }

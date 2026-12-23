@@ -3,4 +3,9 @@
     <color name="colorPrimary">#000000</color>
     <color name="colorPrimaryDark">#000000</color>
     <color name="colorAccent">#A8FF60</color>
+    <!-- Home screen widget, the same colours as styles.css -->
+    <color name="widget_card">#1C1C1E</color>
+    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_text_soft">#AEAEB2</color>
+    <color name="widget_green">#30D158</color>
 </resources>

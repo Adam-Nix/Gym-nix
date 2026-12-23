@@ -184,6 +184,7 @@ const REST_KEY = 'just-lift-rest-v1';
 const REST_MEMORY_KEY = 'just-lift-rest-memory-v1';
 const ALERTS_ASKED_KEY = 'just-lift-alerts-asked-v1';
 const WORKOUT_KEY = 'just-lift-active-workout-v1';
+const WORKOUT_MAX_MS = 12 * 60 * 60 * 1000; // a workout left open longer than this is over
 const RIR_KEY = 'just-lift-track-rir-v1';
 const REST_DEFAULTS = { big: 180, small: 90 };
 const REST_MAX = 600;
@@ -222,7 +223,7 @@ const PLAN_TEMPLATES = [
 ];
 const APP_FEATURES = [
   { section: 'Log & Track', items: ['One tap logs one set — see which sets are done and what to aim for', 'Drop sets and notes — there when you need them', 'Rest timer — starts by itself, with its own time for each exercise', 'Reps in reserve (RIR) — optionally note how many reps you had left', 'Personal records — automatic PR detection'] },
-  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'Suggested weights — see what to lift next and why, with warm-up sets', 'Supersets — link exercises and go back and forth', 'History to plan — save any past session as a plan day'] },
+  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'Suggested weights — see what to lift next and why, with warm-up sets', 'Supersets — link exercises and go back and forth', 'History to plan — save any past session as a plan day', 'Android home screen widget — see your next workout and start it with one tap'] },
   { section: 'Progress', items: ['Exercise charts — weight and reps of your best set each day', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — with optional body fat and muscle', 'Streaks — consecutive training day counter'] },
   { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
   { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
@@ -458,10 +459,13 @@ async function initializeStorage() {
   rebuildCatalog();
   state.workout = loadWorkout();
   if (state.workout) goToWorkoutExercise(state.workout.index);
+  else endForgottenWorkout();
   if (!localStorage.getItem(WELCOMED_KEY)) state.showWelcome = true;
 
   state.loading = false;
   render();
+  // Only now: a tap that opened the app waits until the plan and logs are here.
+  widgetPlugin()?.addListener('start', startFromWidget);
 }
 
 async function saveLogs() {
@@ -938,7 +942,7 @@ function addWorkoutLog() {
 function loadWorkout() {
   try {
     const w = JSON.parse(localStorage.getItem(WORKOUT_KEY));
-    const fresh = Date.now() - w.startedAt < 12 * 60 * 60 * 1000;
+    const fresh = Date.now() - w.startedAt < WORKOUT_MAX_MS;
     return fresh && w.exercises[w.index] && w.exercises.every(ex => Array.isArray(ex.logIds)) ? w : null;
   } catch { return null; }
 }
@@ -956,17 +960,30 @@ function workoutSetsLeft() {
   return state.workout.exercises.reduce((n, ex) => n + Math.max(0, ex.sets - workoutSetsDone(ex)), 0);
 }
 
+// loadWorkout() drops a workout left open too long, but Android can keep the app in memory
+// for days, so check again before starting or resuming one.
+function endExpiredWorkout() {
+  if (!state.workout || Date.now() - state.workout.startedAt < WORKOUT_MAX_MS) return;
+  rememberTrainedDay(state.workout);
+  state.workout = null;
+  saveWorkout();
+}
+
 function startWorkout(dayNumber) {
+  endExpiredWorkout();
   const day = state.plan.find(d => d.dayNumber === dayNumber);
   if (!day) return;
   if (isActiveWorkoutDay(day)) { state.activeTab = TAB.log; render(); return; }
   if (day.exercises.length === 0) { showError('Add some exercises to this day first.'); return; }
   if (state.workout && !confirm(`End "${state.workout.title}" and start "${day.title}"? Sets you logged are kept.`)) return;
+  if (state.workout) rememberTrainedDay(state.workout);
   state.editingLogId = null;
   state.workout = {
     dayNumber, title: day.title, startedAt: Date.now(), index: 0,
     exercises: day.exercises.map(ex => ({ ...ex, logIds: [] })),
   };
+  day.startedAt = state.workout.startedAt; // links the workout to its day, see planDayOf()
+  savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
   goToWorkoutExercise(0);
   state.activeTab = TAB.log;
   render();
@@ -1210,6 +1227,7 @@ function finishWorkout() {
   const w = state.workout;
   const sets = w.exercises.reduce((n, ex) => n + workoutSetsDone(ex), 0);
   const mins = Math.max(1, Math.round((Date.now() - w.startedAt) / 60000));
+  rememberTrainedDay(w);
   state.workout = null;
   saveWorkout();
   resetLogForm(false);
@@ -1222,6 +1240,83 @@ function endWorkoutEarly() {
   const left = workoutSetsLeft();
   if (left > 0 && !confirm(`Finish now? ${left} set${left === 1 ? ' is' : 's are'} left. Sets you logged are kept.`)) return;
   finishWorkout();
+}
+
+// Never pressed Finish: loadWorkout() has dropped it, but the sets were still done.
+function endForgottenWorkout() {
+  try { rememberTrainedDay(JSON.parse(localStorage.getItem(WORKOUT_KEY))); } catch { /* none, or unreadable */ }
+  saveWorkout();
+}
+
+// Not by number or title: removing a day renumbers the rest, and titles can be edited.
+function planDayOf(w) {
+  return state.plan.find(d => d.startedAt === w.startedAt);
+}
+
+// Kept on the day itself, so it stays right when other days are removed.
+function rememberTrainedDay(w) {
+  const day = planDayOf(w);
+  if (!day || !w.exercises.some(ex => workoutSetsDone(ex) > 0)) return;
+  day.lastDone = w.startedAt;
+  savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+}
+
+// The day after the one trained last, wrapping round and skipping empty days.
+// The first day if none was trained yet, null if there is nothing to train.
+function nextPlanDay(days, last) {
+  if (!last) last = days.reduce((best, d) => (d.lastDone > (best?.lastDone ?? 0) ? d : best), null);
+  const from = days.indexOf(last) + 1;
+  return [...days.slice(from), ...days.slice(0, from)].find(d => d.exercises.length > 0) || null;
+}
+
+// The next day once the running workout, if any, is over.
+function upcomingPlanDay() {
+  const w = state.workout;
+  return nextPlanDay(state.plan, w && w.exercises.some(ex => workoutSetsDone(ex) > 0) ? planDayOf(w) : null);
+}
+
+// ===== HOME SCREEN WIDGET (Android app only) =====
+// The widget is drawn while the app is closed, so it gets dates and an end time
+// instead of a "this week" number or a running workout that would go stale.
+
+function widgetPlugin() {
+  return window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.HomeWidget : null;
+}
+
+function widgetData() {
+  const w = state.workout;
+  const next = upcomingPlanDay();
+  const weekStart = new Date(); // same seven days as getStats()
+  weekStart.setDate(weekStart.getDate() - 6);
+  const from = localDateKey(weekStart);
+  const days = new Set(state.logs.map(l => localDateKey(new Date(l.logged_at))).filter(key => key >= from && !key.includes('N')));
+  const total = w ? w.exercises.reduce((n, ex) => n + ex.sets, 0) : 0;
+  return {
+    next: next && { title: (next.title.trim() || `Day ${next.dayNumber}`).slice(0, 80), exercises: next.exercises.length },
+    workout: w && { title: (w.title.trim() || `Day ${w.dayNumber}`).slice(0, 80), done: total - workoutSetsLeft(), total, until: w.startedAt + WORKOUT_MAX_MS },
+    days: [...days].sort(),
+    streak: getWorkoutStreak(),
+  };
+}
+
+let widgetSent = '';
+function updateWidget() {
+  const plugin = widgetPlugin();
+  if (!plugin || state.loading) return;
+  const data = JSON.stringify(widgetData());
+  if (data === widgetSent) return;
+  widgetSent = data;
+  plugin.update({ data }).catch(() => { widgetSent = ''; });
+}
+
+// Start or Resume was tapped on the widget. startWorkout() asks before it ends another one.
+function startFromWidget({ resume }) {
+  endExpiredWorkout();
+  state.pickerOpen = false;
+  const next = resume ? null : upcomingPlanDay();
+  if (next) { startWorkout(next.dayNumber); render(); return; }
+  state.activeTab = state.workout ? TAB.log : TAB.plan;
+  render();
 }
 
 function renderWorkoutCard() {
@@ -1748,6 +1843,7 @@ function readBackupExtras(parsed) {
     .map((day, i) => ({
       dayNumber: i + 1,
       title: typeof day.title === 'string' ? day.title.slice(0, 200) : `Day ${i + 1}`,
+      ...(Number.isFinite(day.lastDone) ? { lastDone: day.lastDone } : {}),
       exercises: day.exercises.filter(ex => isName(ex?.name)).slice(0, 100).map(ex => ({
         name: ex.name, sets: int(ex.sets, 3, 20), repMin: int(ex.repMin, 8, 999), repMax: int(ex.repMax, 12, 999), category: cat(ex.category),
         ...(isRestSeconds(ex.restSec) ? { restSec: ex.restSec } : {}),
@@ -3530,6 +3626,7 @@ function render() {
   if (step) steps.scrollLeft += step.getBoundingClientRect().left - steps.getBoundingClientRect().left - 24;
   updateBottomNav();
   updateTimerBar();
+  updateWidget();
 }
 
 // ===== EVENT HANDLERS =====
@@ -3861,6 +3958,7 @@ document.addEventListener('visibilitychange', () => {
   scheduleRestAlert();
   // Android may kill the app in the background; don't lose unsaved plan edits.
   if (state.planEditMode) savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+  updateWidget(); // typing in the plan editor doesn't call render()
 });
 
 if ('serviceWorker' in navigator && !window.Capacitor) {
