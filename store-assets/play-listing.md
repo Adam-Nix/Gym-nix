@@ -29,6 +29,7 @@ PLANNING
 • Ready-made plans: Push/Pull/Legs, Upper/Lower and Full Body, or build your own
 • Guided workouts — tap Start and go through your day set by set
 • Turn any past session into a plan day with one tap
+• Home screen widget — see your next workout and start it with one tap
 
 PROGRESS
 • Weight trend charts for every exercise
