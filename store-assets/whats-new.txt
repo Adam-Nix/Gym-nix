@@ -1,0 +1,7 @@
+• Each press now logs one set, and you can see which sets are done
+• Suggests your next weight, with warm-up sets
+• Rest time for each exercise, remembered for next time
+• Supersets
+• Optional: reps left in the tank, body fat and muscle
+• Clearer charts
+Thanks to our testers for the ideas!
