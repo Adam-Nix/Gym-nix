@@ -897,9 +897,9 @@ group('Clear logging: the button and boxes match what a press does', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
   const names = ['normalizeExerciseName', 'escapeHtml', 'localDateKey', 'kgToDisplay', 'fmtWeight', 'estimateOneRepMax',
     'getPersonalBestsByExercise', 'workoutSetsDone', 'workoutIndexFor', 'targetWorkoutExercise', 'setSummary', 'setsToday',
-    'renderSets', 'renderTarget', 'saveLabel', 'showSetsInput'];
+    'renderSets', 'renderBestSet', 'renderGoal', 'saveLabel', 'showSetsInput'];
   const code = names.map((n) => src.match(new RegExp(`\\nfunction ${n}\\([\\s\\S]*?\\n}`))[0]).join('\n');
-  const load = (state) => new Function('state', `const LB_PER_KG = 2.2046226218, suggestTarget = () => null;${code}\nreturn { ${names.join(', ')} };`)(state);
+  const load = (state) => new Function('state', `const LB_PER_KG = 2.2046226218, renderSuggestion = () => '', renderWarmups = () => '';${code}\nreturn { ${names.join(', ')} };`)(state);
   const bench = { name: 'Bench Press', sets: 4, repMin: 8, repMax: 12, logIds: ['a', 'b'] };
   const log = (id, extra) => ({ id, exercise_name: 'Bench Press', weight_kg: 80, reps: 8, set_count: 1, logged_at: new Date().toISOString(), ...extra });
   const base = (extra) => ({ unit: 'kg', logs: [], workout: null, editingLogId: null, form: { exerciseName: 'Bench Press', setCount: '1' }, ...extra });
@@ -932,8 +932,8 @@ group('Clear logging: the button and boxes match what a press does', () => {
     eq((app.renderSets().match(/edit-log/g) || []).length, 1);
   });
   test('target is reps in a workout, best set otherwise', () => {
-    ok(load(guided()).renderTarget(null).includes('8–12 reps'));
-    ok(load(base()).renderTarget({ best: log('a') }).includes('80 kg × 8 reps'));
+    ok(load(guided()).renderGoal('80 kg × 8 reps').includes('8–12 reps'));
+    ok(load(base()).renderBestSet({ best: log('a') }).includes('80 kg × 8 reps'));
   });
 });
 
