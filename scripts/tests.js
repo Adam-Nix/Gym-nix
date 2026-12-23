@@ -1222,6 +1222,51 @@ group('Supersets and RIR (real source)', () => {
   });
 });
 
+// Also run against the real source.
+group('Stats charts, body fat and muscle', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const names = ['localDateKey', 'estimateOneRepMax', 'axisRange', 'lastOf', 'chartXs', 'bestSetPerDay', 'bodyWeightEntry'];
+  const code = names.map(n => src.match(new RegExp(`function ${n}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
+  const app = new Function(`${code}; return { ${names.join(', ')} };`)();
+  const same = (a, b) => eq(JSON.stringify(a), JSON.stringify(b));
+  const set = (day, weight_kg, reps) => ({ logged_at: `${day}T12:00:00`, weight_kg, reps });
+
+  test('weight and reps come from the same set', () => {
+    const [d] = app.bestSetPerDay([set('2026-01-05', 100, 5), set('2026-01-05', 40, 20)]);
+    same([d.weight, d.reps], [100, 5]);
+  });
+  test('only days with the lift appear, oldest first', () => {
+    const days = app.bestSetPerDay([set('2026-01-19', 82, 5), set('2026-01-05', 80, 5), set('2026-01-12', null, null)]);
+    same(days.map(d => d.key), ['2026-01-05', '2026-01-19']);
+  });
+  test('no weight: the most reps wins, and there is no 1RM', () => {
+    const [d] = app.bestSetPerDay([set('2026-01-05', null, 8), set('2026-01-05', 0, 12)]);
+    same([d.weight, d.reps, d.e1rm], [null, 12, null]);
+  });
+  test('a 1 rep change stays small on the reps axis', () => {
+    const { lo, hi } = app.axisRange([5, 6], 6, true);
+    ok(hi - lo >= 6 && lo >= 0 && Number.isInteger(lo) && Number.isInteger(hi), `${lo}-${hi}`);
+  });
+  test('axis always contains the values and has a height', () => {
+    for (const vals of [[1], [8, 8], [0.5, 1], [80, 82.5], [2.5, 300], [999, 1]]) {
+      for (const whole of [true, false]) {
+        const { lo, hi } = app.axisRange(vals, Math.max(...vals) * 0.1, whole);
+        ok(lo >= 0 && lo <= Math.min(...vals) && hi >= Math.max(...vals) && hi > lo, `${vals}: ${lo}-${hi}`);
+      }
+    }
+  });
+  test('longer breaks get wider gaps, and points fill the width', () => {
+    const xs = app.chartXs(['2026-01-01', '2026-01-03', '2026-02-01'], 0, 200);
+    ok(xs[2] - xs[1] > xs[1] - xs[0] && xs[1] - xs[0] >= 14 && Math.abs(xs[2] - 200) < 0.01, String(xs));
+  });
+  test('body entry keeps good extras and drops bad ones, never the entry', () => {
+    same(app.bodyWeightEntry('2026-01-01', 80, 18.5, 36), { date: '2026-01-01', kg: 80, fatPct: 18.5, muscleKg: 36 });
+    same(app.bodyWeightEntry('2026-01-01', 80, 0, null), { date: '2026-01-01', kg: 80, fatPct: 0 });
+    for (const bad of [-1, 76, NaN, '20', null, undefined, {}]) same(app.bodyWeightEntry('2026-01-01', 80, bad), { date: '2026-01-01', kg: 80 });
+    for (const bad of [0, -5, 80, NaN, '36', Infinity]) same(app.bodyWeightEntry('2026-01-01', 80, undefined, bad), { date: '2026-01-01', kg: 80 });
+  });
+});
+
 // ─── Summary ───────────────────────────────────────────────────────────────
 const total = passed + failed;
 console.log(`\n${'─'.repeat(50)}`);

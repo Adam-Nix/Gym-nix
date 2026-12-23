@@ -250,6 +250,8 @@ const state = {
     search: '',
     statsSearch: '',
     bodyWeightKg: '',
+    bodyFatPct: '',
+    bodyMuscle: '',
     pasteText: '',
     pastePlanText: '',
     plateWeight: '',
@@ -287,6 +289,7 @@ const state = {
   progressExercise: null,
   statsProgressExercise: null,
   bodyWeightLogs: [],
+  showBodyExtras: null, // null: open only if the latest entry has body fat or muscle
   showWelcome: false,
   onboardingStep: 0,
   showPasteImport: false,
@@ -503,21 +506,43 @@ function deleteCustomExercise(name) {
   render();
 }
 
+// One entry, with body fat (%) and muscle (kg) only when they are sensible.
+function bodyWeightEntry(date, kg, fatPct, muscleKg) {
+  const entry = { date, kg };
+  if (typeof fatPct === 'number' && fatPct >= 0 && fatPct <= 75) entry.fatPct = fatPct;
+  if (typeof muscleKg === 'number' && muscleKg > 0 && muscleKg < kg) entry.muscleKg = muscleKg;
+  return entry;
+}
+
+function bodyExtrasOpen() {
+  const latest = state.bodyWeightLogs[0];
+  return state.showBodyExtras ?? (latest?.fatPct != null || latest?.muscleKg != null);
+}
+
 function logBodyWeight() {
-  const entered = parseFloat(state.form.bodyWeightKg);
+  const today = localDateKey();
+  const existing = state.bodyWeightLogs.find(e => e.date === today);
+  // Number() rather than parseFloat(), which would read "18,5" as 18.
+  const typed = (v) => (v.trim() ? Number(v.trim().replace(',', '.')) : null);
+  const fatPct = typed(state.form.bodyFatPct);
+  const muscle = typed(state.form.bodyMuscle);
+  // Already weighed in today: body fat or muscle can be added without retyping the weight.
+  const keepWeight = existing && !state.form.bodyWeightKg.trim() && (fatPct !== null || muscle !== null);
+  const entered = keepWeight ? kgToDisplay(existing.kg) : parseFloat(state.form.bodyWeightKg.replace(',', '.'));
   const maxBody = state.unit === 'lb' ? 1100 : 500;
   if (isNaN(entered) || entered <= 0 || entered > maxBody) { showError(`Enter a valid weight between 1 and ${maxBody} ${state.unit}.`); return; }
-  const kg = displayToKg(entered);
-  const today = localDateKey();
-  const existingIdx = state.bodyWeightLogs.findIndex(e => e.date === today);
-  if (existingIdx >= 0) {
-    state.bodyWeightLogs[existingIdx] = { date: today, kg };
-  } else {
-    state.bodyWeightLogs.unshift({ date: today, kg });
-    state.bodyWeightLogs.sort((a, b) => b.date.localeCompare(a.date));
-  }
+  if (fatPct !== null && !(fatPct >= 0 && fatPct <= 75)) { showError('Body fat must be between 0 and 75%.'); return; }
+  const kg = keepWeight ? existing.kg : displayToKg(entered);
+  const muscleKg = displayToKg(muscle);
+  if (muscleKg !== null && !(muscleKg > 0 && muscleKg < kg)) { showError('Muscle must be more than 0 and less than your weight.'); return; }
+  // Fields left empty keep what was logged earlier today.
+  const entry = bodyWeightEntry(today, kg, fatPct ?? existing?.fatPct, muscleKg ?? existing?.muscleKg);
+  state.bodyWeightLogs = [entry, ...state.bodyWeightLogs.filter(e => e.date !== today)]
+    .sort((a, b) => b.date.localeCompare(a.date));
   saveBodyWeightLogs();
   state.form.bodyWeightKg = '';
+  state.form.bodyFatPct = '';
+  state.form.bodyMuscle = '';
   render();
 }
 
@@ -1709,7 +1734,12 @@ function importLogsFromJson() {
           /^\d{4}-\d{2}-\d{2}$/.test(r?.date) && typeof r.kg === 'number' && Number.isFinite(r.kg) && r.kg > 0 && r.kg < 500
         );
         const bwMap = new Map(state.bodyWeightLogs.map(r => [r.date, r]));
-        for (const r of validBW) bwMap.set(r.date, r);
+        for (const r of validBW) {
+          // A backup from before body fat and muscle existed must not wipe them.
+          const mine = bwMap.get(r.date);
+          const own = bodyWeightEntry(r.date, r.kg, r.fatPct, r.muscleKg);
+          bwMap.set(r.date, bodyWeightEntry(r.date, r.kg, own.fatPct ?? mine?.fatPct, own.muscleKg ?? mine?.muscleKg));
+        }
         state.bodyWeightLogs = [...bwMap.values()].sort((a, b) => b.date.localeCompare(a.date));
         saveBodyWeightLogs();
       }
@@ -2343,12 +2373,12 @@ function renderPlateResult() {
 
 // Richer line chart: a value label on every point, native hover/long-press
 // tooltips, and faint min/max gridlines for contrast.
-// `points` = [{ val, label, tooltip }]. Returns an <svg> string.
-function renderPointLineChart(points, accent) {
+// `points` = [{ val, label, tooltip }]. Returns an <svg> string. The scale covers
+// at least `minSpan`, so small day-to-day changes look small.
+function renderPointLineChart(points, accent, minSpan) {
   const vals = points.map(p => p.val);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
-  const range = maxV - minV || 1;
+  const range = Math.max(Math.max(...vals) - Math.min(...vals), minSpan);
+  const minV = (Math.min(...vals) + Math.max(...vals) - range) / 2;
   const W = 280, H = 124, PX = 16, PT = 26, PB = 22;
   const plotW = W - PX * 2;
   const plotH = H - PT - PB;
@@ -2387,69 +2417,157 @@ function renderPointLineChart(points, accent) {
     </svg>`;
 }
 
-// Two-line chart: weight (solid blue) and reps (dashed orange) on independent Y scales.
-function renderDualLineChart(sessions) {
-  const W = 280, H = 130, PX = 16, PT = 26, PB = 22;
-  const plotW = W - PX * 2;
-  const plotH = H - PT - PB;
-  const n = sessions.length;
-  const xOf = i => PX + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+// ----- Shared chart pieces -----
 
-  const wVals = sessions.map(s => fmtWeight(s.weight));
-  const minW = Math.min(...wVals), maxW = Math.max(...wVals), rangeW = maxW - minW || 1;
-  const yOfW = v => PT + (1 - (v - minW) / rangeW) * plotH;
+const CHART_W = 280;
+const CHART_LEFT = 32; // room for the axis numbers
 
-  const validR = sessions.map(s => s.reps).filter(r => r != null);
-  const minR = validR.length ? Math.min(...validR) : 0;
-  const maxR = validR.length ? Math.max(...validR) : 1;
-  const rangeR = maxR - minR || 1;
-  const yOfR = v => PT + (1 - (v - minR) / rangeR) * plotH;
+// Array.at() is missing from the WebView on older phones.
+function lastOf(list) {
+  return list[list.length - 1];
+}
 
-  const wPts = sessions.map((s, i) => `${xOf(i).toFixed(1)},${yOfW(fmtWeight(s.weight)).toFixed(1)}`).join(' ');
-  const rPts = sessions.filter(s => s.reps != null)
-    .map(s => { const i = sessions.indexOf(s); return `${xOf(i).toFixed(1)},${yOfR(s.reps).toFixed(1)}`; }).join(' ');
+// Axis ends for a chart. The span never drops below minSpan, so a small change
+// looks small instead of filling the whole height.
+function axisRange(vals, minSpan, wholeNumbers) {
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = Math.max(max - min, minSpan);
+  let lo = (min + max - span) / 2;
+  if (lo < 0) lo = 0;
+  const hi = Math.max(lo + span, max);
+  const base = 10 ** Math.floor(Math.log10(span / 4));
+  let step = [1, 2, 2.5, 5, 10].map(m => m * base).find(s => s >= span / 4 - 1e-9);
+  if (wholeNumbers) step = Math.max(1, Math.ceil(step));
+  const tidy = (v) => Math.round(v * 100) / 100;
+  return { lo: tidy(Math.floor(lo / step + 1e-9) * step), hi: tidy(Math.ceil(hi / step - 1e-9) * step) };
+}
 
-  const wDots = sessions.map((s, i) => {
-    const isLast = i === n - 1;
-    const tip = `${formatSessionDate(s.date)}: ${fmtWeight(s.weight)} ${state.unit}`;
-    return `<circle cx="${xOf(i).toFixed(1)}" cy="${yOfW(fmtWeight(s.weight)).toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"><title>${escapeHtml(tip)}</title></circle>`;
+// X position for each date. Longer breaks get wider gaps, and every gap keeps a
+// minimum width so neighbouring days can still be told apart and tapped.
+function chartXs(dateKeys, left, right) {
+  const n = dateKeys.length;
+  if (n === 1) return [(left + right) / 2];
+  const days = dateKeys.map(k => Date.parse(`${k}T12:00:00Z`) / 86400000);
+  const gaps = days.slice(1).map((d, i) => (d - days[i] > 0 ? d - days[i] : 1));
+  const total = gaps.reduce((a, b) => a + b, 0);
+  const minGap = Math.min(14, ((right - left) * 0.6) / (n - 1));
+  const spare = right - left - minGap * (n - 1);
+  const xs = [left];
+  for (const gap of gaps) xs.push(lastOf(xs) + minGap + (gap / total) * spare);
+  return xs;
+}
+
+// A different shape per line, so they can be told apart without colour.
+function chartMark(shape, x, y, color, filled) {
+  const paint = `fill="${filled ? color : 'var(--surface)'}" stroke="${color}" stroke-width="1.5"`;
+  const at = (v) => v.toFixed(1);
+  if (shape === 'square') return `<rect x="${at(x - 3)}" y="${at(y - 3)}" width="6" height="6" ${paint}/>`;
+  if (shape === 'diamond') return `<path d="M${at(x)} ${at(y - 4.2)}l4.2 4.2l-4.2 4.2l-4.2 -4.2z" ${paint}/>`;
+  return `<circle cx="${at(x)}" cy="${at(y)}" r="3.3" ${paint}/>`;
+}
+
+// One plot area: top and bottom axis lines with their values, and a line per
+// series. Missing values (null) are skipped and the points on each side joined.
+function chartPanel({ xs, series, range, top, height, right }) {
+  const yOf = (v) => top + (1 - (v - range.lo) / (range.hi - range.lo)) * height;
+  const axis = [range.hi, range.lo].map(v => `
+    <line x1="${CHART_LEFT}" y1="${yOf(v)}" x2="${right}" y2="${yOf(v)}" class="chart-axis"/>
+    <text x="${CHART_LEFT - 6}" y="${yOf(v) + 3.5}" text-anchor="end" class="chart-axis-label">${v}</text>`).join('');
+  const lines = series.map(({ vals, color, shape }) => {
+    const pts = vals.map((v, i) => (v == null ? null : { x: xs[i], y: yOf(v) })).filter(Boolean);
+    return `<polyline points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+      // Past 15 points the marks would touch, so only the latest is drawn.
+      + pts.map((p, i) => (pts.length <= 15 || i === pts.length - 1 ? chartMark(shape, p.x, p.y, color, i === pts.length - 1) : '')).join('');
+  }).join('');
+  return { svg: axis + lines, yOf };
+}
+
+// Tap areas: a full-height strip per date, split halfway between neighbours, so
+// close points stay easy to hit. `ys` are the points to ring when tapped.
+function chartHits(xs, items, right, height) {
+  return items.map(({ attrs, ys }, i) => {
+    const from = i === 0 ? Math.max(0, xs[0] - 20) : (xs[i - 1] + xs[i]) / 2;
+    const to = i === xs.length - 1 ? right + 8 : (xs[i] + xs[i + 1]) / 2;
+    const data = Object.entries(attrs).map(([k, v]) => `data-${k}="${escapeHtml(v == null ? '' : String(v))}"`).join(' ');
+    return `<g class="chart-hit" data-action="chart-point" ${data}>
+      <rect x="${from.toFixed(1)}" y="0" width="${(to - from).toFixed(1)}" height="${height}"/>
+      ${ys.map(y => `<circle class="chart-ring" cx="${xs[i].toFixed(1)}" cy="${y.toFixed(1)}" r="8"/>`).join('')}
+    </g>`;
+  }).join('');
+}
+
+const BODY_SERIES = [
+  { key: 'weight', name: 'Weight', color: 'var(--green)', shape: 'circle' },
+  { key: 'muscle', name: 'Muscle', color: 'var(--blue)', shape: 'square' },
+  { key: 'fat', name: 'Fat', color: 'var(--orange)', shape: 'diamond' },
+];
+
+// Weight, muscle and fat mass on one shared scale, in the user's unit.
+function renderBodyCompositionChart(sorted) {
+  const H = 190, TOP = 12, PLOT_H = 168, RIGHT = CHART_W - 42;
+  const shown = (kg) => (kg == null ? null : Number(fmtWeight(kg)));
+  const rows = sorted.map(e => ({
+    date: e.date,
+    weight: shown(e.kg),
+    muscle: shown(e.muscleKg),
+    fat: e.fatPct == null ? null : shown(e.kg * e.fatPct / 100),
+    fatPct: e.fatPct,
+  }));
+  const series = BODY_SERIES
+    .map(s => ({ ...s, vals: rows.map(r => r[s.key]) }))
+    .filter(s => s.vals.some(v => v != null));
+  const all = series.flatMap(s => s.vals).filter(v => v != null);
+  const xs = chartXs(rows.map(r => r.date), CHART_LEFT + 6, RIGHT - 6);
+  const { svg, yOf } = chartPanel({ xs, series, range: axisRange(all, Math.max(...all) * 0.06), top: TOP, height: PLOT_H, right: RIGHT });
+
+  // Names at the line ends, nudged apart when two lines finish close together.
+  const names = series.map(s => ({ name: s.name, y: yOf(lastOf(s.vals.filter(v => v != null))) + 3.5 })).sort((a, b) => a.y - b.y);
+  names.forEach((l, i) => { if (i > 0) l.y = Math.max(l.y, names[i - 1].y + 11); });
+  for (let i = names.length - 1, max = H - 3; i >= 0; i--, max -= 11) names[i].y = Math.min(names[i].y, max);
+
+  const hits = chartHits(xs, rows.map(r => ({
+    attrs: { date: formatShortDate(r.date), weight: r.weight, unit: state.unit, fatpct: r.fatPct, fat: r.fat, muscle: r.muscle },
+    ys: series.filter(s => r[s.key] != null).map(s => yOf(r[s.key])),
+  })), RIGHT, H);
+
+  const legend = series.map(s => {
+    const vals = s.vals.filter(v => v != null);
+    const diff = Math.round((lastOf(vals) - vals[0]) * 10) / 10;
+    const change = vals.length < 2 ? '' : diff === 0 ? 'no change' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} ${state.unit}`;
+    return `
+      <div class="body-legend-row">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">${chartMark(s.shape, 6, 6, s.color, true)}</svg>
+        <span class="body-legend-name">${s.name}</span>
+        <span class="body-legend-change">${change}</span>
+        <b>${lastOf(vals)} ${state.unit}</b>
+      </div>`;
   }).join('');
 
-  const rDots = sessions.filter(s => s.reps != null).map((s) => {
-    const i = sessions.indexOf(s);
-    const isLast = i === n - 1;
-    const tip = `${formatSessionDate(s.date)}: ${s.reps} reps`;
-    return `<circle cx="${xOf(i).toFixed(1)}" cy="${yOfR(s.reps).toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? 'var(--orange)' : 'var(--surface3)'}" stroke="var(--orange)" stroke-width="1.5"><title>${escapeHtml(tip)}</title></circle>`;
-  }).join('');
-
-  // Larger transparent hit targets so a node is easy to tap on touch. Each
-  // carries the full session so tapping shows date / weight / reps in a popover.
-  const hits = sessions.map((s, i) => {
-    const attrs = `data-action="chart-point" data-date="${escapeHtml(formatSessionDate(s.date))}"`
-      + ` data-weight="${fmtWeight(s.weight)}" data-reps="${s.reps != null ? s.reps : ''}"`
-      + ` data-e1rm="${Math.round(kgToDisplay(s.e1rm))}" data-unit="${state.unit}"`;
-    let out = `<circle class="chart-hit" ${attrs} cx="${xOf(i).toFixed(1)}" cy="${yOfW(fmtWeight(s.weight)).toFixed(1)}" r="10"/>`;
-    if (s.reps != null) out += `<circle class="chart-hit" ${attrs} cx="${xOf(i).toFixed(1)}" cy="${yOfR(s.reps).toFixed(1)}" r="10"/>`;
-    return out;
-  }).join('');
-
-  const gridTop = PT.toFixed(1), gridBot = (PT + plotH).toFixed(1);
   return `
-    <svg viewBox="0 0 ${W} ${H}" class="progress-chart" role="img">
-      <line x1="${PX}" y1="${gridTop}" x2="${W - PX}" y2="${gridTop}" class="chart-grid"/>
-      <line x1="${PX}" y1="${gridBot}" x2="${W - PX}" y2="${gridBot}" class="chart-grid"/>
-      <polyline points="${wPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      ${rPts ? `<polyline points="${rPts}" fill="none" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-      ${wDots}${rDots}${hits}
+    <svg viewBox="0 0 ${CHART_W} ${H}" class="progress-chart" role="img" aria-label="${series.map(s => s.name).join(', ')} over time in ${state.unit}. Latest values are listed below.">
+      ${svg}
+      ${names.map(l => `<text x="${RIGHT + 5}" y="${l.y.toFixed(1)}" class="chart-end-label">${l.name}</text>`).join('')}
+      ${hits}
     </svg>
-    <div class="chart-legend">
-      <span style="color:var(--blue)">&#x2014; Weight</span>
-      <span style="color:var(--orange)">- - Reps</span>
-    </div>`;
+    ${chartDates(formatShortDate(rows[0].date), `${rows.length} entries`, formatShortDate(lastOf(rows).date))}
+    <div class="body-legend">${legend}</div>
+    <div class="chart-caption">Latest value, and the change since the first point shown.</div>`;
+}
+
+function chartDates(first, middle, last) {
+  return `
+      <div class="chart-meta">
+        <span>${escapeHtml(first)}</span>
+        <span class="chart-range">${middle}</span>
+        <span>${escapeHtml(last)}</span>
+      </div>`;
 }
 
 function renderBodyWeightChart(entries) {
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  if (sorted.some(e => e.fatPct != null || e.muscleKg != null)) {
+    return `<div class="chart-wrap">${renderBodyCompositionChart(sorted)}</div>`;
+  }
   const minW = Math.min(...sorted.map(e => kgToDisplay(e.kg)));
   const maxW = Math.max(...sorted.map(e => kgToDisplay(e.kg)));
   const points = sorted.map(e => ({
@@ -2460,77 +2578,99 @@ function renderBodyWeightChart(entries) {
 
   return `
     <div class="chart-wrap">
-      ${renderPointLineChart(points, 'var(--green)')}
-      <div class="chart-meta">
-        <span>${escapeHtml(formatShortDate(sorted[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} ${state.unit} · ${sorted.length} entries</span>
-        <span>${escapeHtml(formatShortDate(sorted[sorted.length-1].date))}</span>
-      </div>
+      ${renderPointLineChart(points, 'var(--green)', maxW * 0.06)}
+      ${chartDates(formatShortDate(sorted[0].date), `${minW}–${maxW} ${state.unit} · ${sorted.length} entries`, formatShortDate(lastOf(sorted).date))}
     </div>`;
 }
 
-function renderExerciseProgressChart(exerciseName) {
-  const logs = state.logs
-    .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
-    .slice()
-    .sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
-
-  if (logs.length === 0) return '<div class="chart-empty">No weight data logged yet for this exercise.</div>';
-
-  // One point per day. Weight line: best e1rm set. Reps line: max reps set.
-  // Tracked independently so a heavy low-rep set doesn't suppress the rep trend.
-  const weightMap = new Map();
-  const repsMap = new Map();
+// The best set of each day this lift was done, oldest first: highest estimated
+// 1RM, or most reps when no weight was logged. Weight and reps stay from the
+// same set. Days without the lift are not in the list at all.
+function bestSetPerDay(logs) {
+  const days = new Map();
   for (const log of logs) {
-    const d = new Date(log.logged_at);
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const e1rm = estimateOneRepMax(log.weight_kg, log.reps) ?? log.weight_kg;
-    const curW = weightMap.get(key);
-    if (!curW || e1rm > curW.e1rm) {
-      weightMap.set(key, { date: log.logged_at, weight: log.weight_kg, reps: log.reps, e1rm });
-    }
-    if (log.reps != null) {
-      const curR = repsMap.get(key);
-      if (!curR || log.reps > curR.reps) repsMap.set(key, log.reps);
-    }
+    const weight = log.weight_kg > 0 ? log.weight_kg : null;
+    if (weight == null && log.reps == null) continue;
+    const key = localDateKey(new Date(log.logged_at));
+    const set = { key, date: log.logged_at, weight, reps: log.reps ?? null, e1rm: estimateOneRepMax(weight, log.reps) };
+    const best = days.get(key);
+    const better = !best || (set.e1rm ?? 0) > (best.e1rm ?? 0)
+      || ((set.e1rm ?? 0) === (best.e1rm ?? 0) && (set.reps ?? 0) > (best.reps ?? 0));
+    if (better) days.set(key, set);
+  }
+  return [...days.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+// Weight above, reps below, sharing the same dates. Two panels rather than two
+// scales in one plot, where the lines seem to cross and dip for no reason.
+function renderSetChart(sessions) {
+  const RIGHT = CHART_W - 34;
+  const xs = chartXs(sessions.map(s => s.key), CHART_LEFT + 6, RIGHT - 6);
+  const weights = sessions.map(s => (s.weight == null ? null : Number(fmtWeight(s.weight))));
+  const reps = sessions.map(s => s.reps);
+  const has = (vals) => vals.some(v => v != null);
+  const panels = [];
+  if (has(weights)) {
+    panels.push({ title: `Weight (${state.unit})`, vals: weights, color: 'var(--blue)', shape: 'circle', height: 74,
+      range: axisRange(weights.filter(v => v != null), Math.max(...weights) * 0.1) });
+  }
+  if (has(reps)) {
+    panels.push({ title: 'Reps', vals: reps, color: 'var(--orange)', shape: 'square', height: 50,
+      range: axisRange(reps.filter(v => v != null), 6, true) });
   }
 
-  // Merge max reps back onto each weight session so the chart has one set of X coords.
-  const sessions = [...weightMap.values()].slice(-12).map(s => {
-    const d = new Date(s.date);
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    return { ...s, reps: repsMap.get(key) ?? s.reps };
-  });
-  if (sessions.length < 2) {
-    const only = sessions[0];
-    return `<div class="chart-empty">Only 1 session — ${only ? `${fmtWeight(only.weight)} ${state.unit} × ${only.reps ?? '–'} reps` : '–'}. Log more to see a trend.</div>`;
+  let top = 22;
+  const ys = sessions.map(() => []);
+  const drawn = panels.map(p => {
+    const { svg, yOf } = chartPanel({ xs, series: [p], range: p.range, top, height: p.height, right: RIGHT });
+    p.vals.forEach((v, i) => { if (v != null) ys[i].push(yOf(v)); });
+    const last = p.vals.lastIndexOf(lastOf(p.vals.filter(v => v != null)));
+    const out = `<text x="${CHART_LEFT}" y="${top - 8}" class="chart-panel-title">${p.title}</text>${svg}
+      <text x="${(xs[last] + 8).toFixed(1)}" y="${(yOf(p.vals[last]) + 3.5).toFixed(1)}" class="chart-end-label">${p.vals[last]}</text>`;
+    top += p.height + 34;
+    return out;
+  }).join('');
+  const H = top - 34 + 8;
+
+  const hits = chartHits(xs, sessions.map((s, i) => ({
+    attrs: { date: formatSessionDate(s.date), weight: weights[i], reps: s.reps, e1rm: s.e1rm == null ? null : Math.round(kgToDisplay(s.e1rm)), unit: state.unit },
+    ys: ys[i],
+  })), RIGHT, H);
+  return `
+    <svg viewBox="0 0 ${CHART_W} ${H}" class="progress-chart" role="img" aria-label="${panels.map(p => p.title).join(' and ')} of your best set on each day you did this lift">
+      ${drawn}
+      ${hits}
+    </svg>`;
+}
+
+function renderExerciseProgressChart(exerciseName) {
+  const sessions = bestSetPerDay(state.logs.filter(l => l.exercise_name === exerciseName)).slice(-12);
+  if (sessions.length === 0) return '<div class="chart-empty">No weight or reps logged yet for this exercise.</div>';
+  if (sessions.length === 1) {
+    const { weight, reps } = sessions[0];
+    const best = [weight == null ? '' : `${fmtWeight(weight)} ${state.unit}`, reps == null ? '' : `${reps} rep${reps === 1 ? '' : 's'}`].filter(Boolean).join(' × ');
+    return `<div class="chart-empty">1 day logged so far. Best set: ${best}. Do this lift on another day to see a chart.</div>`;
   }
 
-  const minW = fmtWeight(Math.min(...sessions.map(s => s.weight)));
-  const maxW = fmtWeight(Math.max(...sessions.map(s => s.weight)));
-
-  const firstE = sessions[0].e1rm;
-  const lastE = sessions[sessions.length - 1].e1rm;
-  const bestE = Math.round(kgToDisplay(Math.max(...sessions.map(s => s.e1rm))));
-  const delta = Math.round(kgToDisplay(lastE) - kgToDisplay(firstE));
+  // No 1RM to show for lifts logged without weight.
+  const e1rms = sessions.map(s => s.e1rm).filter(v => v != null).map(kgToDisplay);
+  const delta = e1rms.length ? Math.round(lastOf(e1rms) - e1rms[0]) : 0;
   const trendClass = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
-  const trendStr = delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} ${state.unit}`;
+  const trendStr = e1rms.length < 2 ? '' : delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} ${state.unit}`;
 
   return `
     <div class="chart-wrap">
-      ${renderDualLineChart(sessions)}
-      <div class="chart-meta">
-        <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} ${state.unit} · ${sessions.length} sessions</span>
-        <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
-      </div>
+      <div class="chart-caption">Best set each day you did this lift. Other days are left out.</div>
+      ${renderSetChart(sessions)}
+      ${chartDates(formatSessionDate(sessions[0].date), `${sessions.length} days logged`, formatSessionDate(lastOf(sessions).date))}
+      ${e1rms.length ? `
       <div class="orm-row">
         <span class="orm-label">Est. 1RM</span>
         <span class="orm-right">
           <span class="orm-trend ${trendClass}">${trendStr}</span>
-          <span class="orm-value">${bestE} ${state.unit}</span>
+          <span class="orm-value">${Math.round(Math.max(...e1rms))} ${state.unit}</span>
         </span>
-      </div>
+      </div>` : ''}
     </div>`;
 }
 
@@ -3094,6 +3234,32 @@ function renderAlertSetting() {
   return row('Screen-off alerts are on');
 }
 
+// Optional extras under the weight box, closed unless the user opens them.
+function renderBodyExtras(todayEntry) {
+  const open = bodyExtrasOpen();
+  const toggle = `<button class="body-extras-toggle" data-action="toggle-body-extras" aria-expanded="${open}">${open ? 'Hide body fat and muscle' : 'Add body fat or muscle'}</button>`;
+  if (!open) return toggle;
+  const field = (name, label, unit, today) => `
+    <label class="body-extra">
+      <span>${label} (${unit})</span>
+      <input class="weight-input" data-field="${name}" value="${escapeHtml(state.form[name])}" inputmode="decimal"
+             placeholder="${today == null ? 'Optional' : `Today: ${today}`}" />
+    </label>`;
+  return `
+    <div class="body-extras">
+      ${field('bodyFatPct', 'Body fat', '%', todayEntry?.fatPct)}
+      ${field('bodyMuscle', 'Muscle', state.unit, todayEntry?.muscleKg == null ? null : fmtWeight(todayEntry.muscleKg))}
+    </div>
+    ${toggle}`;
+}
+
+function renderBodyEntryExtras(entry) {
+  const parts = [];
+  if (entry.fatPct != null) parts.push(`${entry.fatPct}% fat`);
+  if (entry.muscleKg != null) parts.push(`${fmtWeight(entry.muscleKg)} ${state.unit} muscle`);
+  return parts.length ? `<span class="weight-entry-extras">${escapeHtml(parts.join(' · '))}</span>` : '';
+}
+
 function renderStats() {
   const entries = state.bodyWeightLogs;
   const todayStr = localDateKey();
@@ -3183,12 +3349,13 @@ function renderStats() {
                      placeholder="${todayEntry ? `Today: ${kgToDisplay(todayEntry.kg)} ${state.unit} — update` : `Enter weight in ${state.unit}`}" />
               <button class="weight-log-btn" data-action="log-body-weight">Log</button>
             </div>
+            ${renderBodyExtras(todayEntry)}
             ${entries.length >= 2 ? renderBodyWeightChart(entries.slice(0, 30).reverse()) : ''}
             ${entries.length > 0 ? `
               <div class="weight-entries-list">
                 ${recent.map(e => `
                   <div class="weight-entry-row">
-                    <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}</span>
+                    <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}${renderBodyEntryExtras(e)}</span>
                     <span class="weight-entry-kg">${kgToDisplay(e.kg)} ${state.unit}</span>
                     <button class="icon-btn delete" data-action="delete-body-weight" data-date="${escapeHtml(e.date)}" title="Delete">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
@@ -3328,24 +3495,27 @@ function hideChartTips() {
   document.querySelectorAll('.chart-hit.active').forEach(c => c.classList.remove('active'));
 }
 
-function showChartPoint(circle) {
-  const wrap = circle.closest('.chart-wrap');
+function showChartPoint(hit) {
+  const wrap = hit.closest('.chart-wrap');
   if (!wrap) return;
   hideChartTips();
 
   let tip = wrap.querySelector('.chart-tip');
   if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; wrap.appendChild(tip); }
 
-  const d = circle.dataset;
+  const d = hit.dataset;
   const stats = [];
   if (d.weight) stats.push(`<b>${d.weight}</b> ${d.unit}`);
   if (d.reps) stats.push(`<b>${d.reps}</b> reps`);
   if (d.e1rm) stats.push(`~${d.e1rm} ${d.unit} 1RM`);
+  if (d.fat) stats.push(`<b>${d.fat}</b> ${d.unit} fat (${d.fatpct}%)`);
+  if (d.muscle) stats.push(`<b>${d.muscle}</b> ${d.unit} muscle`);
   tip.innerHTML = `<div class="chart-tip-date">${d.date}</div><div class="chart-tip-stats">${stats.join(' · ')}</div>`;
 
-  const cRect = circle.getBoundingClientRect();
+  const cRect = (hit.querySelector('.chart-ring') || hit).getBoundingClientRect();
   const wRect = wrap.getBoundingClientRect();
-  const cx = Math.max(74, Math.min(wRect.width - 74, cRect.left + cRect.width / 2 - wRect.left));
+  const half = tip.offsetWidth / 2;
+  const cx = Math.max(half, Math.min(wRect.width - half, cRect.left + cRect.width / 2 - wRect.left));
   const topY = cRect.top - wRect.top;
   tip.style.left = `${cx}px`;
   if (topY < 52) { // not enough room above the node — flip below it
@@ -3356,7 +3526,7 @@ function showChartPoint(circle) {
     tip.classList.remove('below');
   }
   tip.classList.add('visible');
-  circle.classList.add('active');
+  hit.classList.add('active');
 }
 
 document.addEventListener('click', (event) => {
@@ -3473,6 +3643,12 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (action === 'log-body-weight') { logBodyWeight(); return; }
+  if (action === 'toggle-body-extras') {
+    state.showBodyExtras = !bodyExtrasOpen();
+    // Hidden boxes must not log anything.
+    if (!state.showBodyExtras) { state.form.bodyFatPct = ''; state.form.bodyMuscle = ''; }
+    render(); return;
+  }
   if (action === 'delete-body-weight') { deleteBodyWeight(target.dataset.date); return; }
   if (action === 'pick-stats-exercise') {
     state.statsProgressExercise = target.dataset.name || null;
@@ -3502,6 +3678,7 @@ document.addEventListener('click', (event) => {
       state.form.weightKg = convert(state.form.weightKg);
       state.form.dropWeightKg = convert(state.form.dropWeightKg);
       state.form.bodyWeightKg = convert(state.form.bodyWeightKg);
+      state.form.bodyMuscle = convert(state.form.bodyMuscle);
       state.form.plateWeight = '';
       state.form.barWeight = BAR_OPTIONS[newUnit][0];
       state.unit = newUnit;
