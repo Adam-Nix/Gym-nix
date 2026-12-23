@@ -221,15 +221,15 @@ const PLAN_TEMPLATES = [
   },
 ];
 const APP_FEATURES = [
-  { section: 'Log & Track', items: ['Log sets — weight, reps, sets and notes', 'Drop sets — track weight drops within a set', 'Rest timer — auto-starts after every set, with times you choose', 'Personal records — automatic PR detection'] },
-  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'History to plan — save any past session as a plan day'] },
-  { section: 'Progress', items: ['Exercise charts — weight trend per lift over time', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — log and chart your weight', 'Streaks — consecutive training day counter'] },
+  { section: 'Log & Track', items: ['One tap logs one set — see which sets are done and what to aim for', 'Drop sets and notes — there when you need them', 'Rest timer — starts by itself, with its own time for each exercise', 'Effort (RIR) — optionally note how many reps you had left', 'Personal records — automatic PR detection'] },
+  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'Suggested weights — see what to lift next and why, with warm-up sets', 'Supersets — link exercises and go back and forth', 'History to plan — save any past session as a plan day'] },
+  { section: 'Progress', items: ['Exercise charts — weight and reps of your best set each day', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — with optional body fat and muscle', 'Streaks — consecutive training day counter'] },
   { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
   { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
 ];
 const TOUR_STEPS = [
   { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Pick a ready-made plan or build your own. Tap Start on any day and the app takes you through it, exercise by exercise.' },
-  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and hit Log Set. A rest timer starts automatically after every set. Set your own rest times in Stats.' },
+  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and press the button after each set. A rest timer starts by itself, and you can change the rest for any exercise.' },
   { tab: 'History', title: 'Review your sessions', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`, text: 'Every workout is saved by date. Edit, repeat or delete entries, and export a backup of your data anytime.' },
   { tab: 'Stats', title: 'Watch your progress', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`, text: 'Charts for every lift, estimated 1RM, workouts per week and body weight tracking — plus a plate calculator.' },
 ];
@@ -3420,7 +3420,9 @@ function render() {
   if (box) strip.scrollLeft = box.offsetLeft + box.offsetWidth - strip.clientWidth;
   // Same for the exercise in the workout slider.
   const steps = app.querySelector('.workout-steps');
-  const step = steps?.querySelector('.current');
+  const current = steps?.querySelector('.current');
+  // Start of a superset: show its label too.
+  const step = current?.previousElementSibling?.className === 'superset-tag' ? current.parentElement : current;
   if (step) steps.scrollLeft += step.getBoundingClientRect().left - steps.getBoundingClientRect().left - 24;
   updateBottomNav();
   updateTimerBar();

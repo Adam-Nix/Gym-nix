@@ -452,7 +452,7 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--sep);
-  min-height: 50px;
+  min-height: 44px;
 }
 
 .input-row:last-child { border-bottom: none; }
@@ -469,7 +469,7 @@ button, input, textarea, select {
 .input-field {
   flex: 1;
   min-width: 0; /* let the field shrink so trailing controls (unit switch) fit */
-  padding: 0.85rem 1rem 0.85rem 0.4rem;
+  padding: 0.6rem 1rem 0.6rem 0.4rem;
   font-size: 1rem;
   color: var(--text);
   background: transparent;
@@ -732,36 +732,6 @@ a.help-link {
   color: var(--text3);
 }
 
-.drop-toggle-row {
-  justify-content: space-between;
-  align-items: center;
-  /* Match the 1rem right padding of .input-field so the toggle lines up
-     with the input values above it instead of sitting flush to the edge. */
-  padding-right: 1rem;
-}
-
-.drop-toggle-btn {
-  background: var(--surface2);
-  border-radius: 999px;
-  padding: 0.3rem 0.85rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text2);
-  cursor: pointer;
-  transition: background 120ms, color 120ms;
-}
-
-.drop-toggle-btn.active {
-  background: var(--blue-bg);
-  color: var(--blue);
-}
-
-.drop-divider {
-  height: 1px;
-  background: var(--sep);
-  margin: 0.1rem 0;
-}
-
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -1004,7 +974,7 @@ a.help-link {
 .timer-text-group {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
+  flex: 1;
 }
 
 .timer-label {
@@ -1022,23 +992,6 @@ a.help-link {
   font-variant-numeric: tabular-nums;
   color: var(--orange);
   line-height: 1;
-}
-
-.timer-track {
-  flex: 1;
-  height: 4px;
-  background: var(--surface3);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.timer-fill {
-  height: 100%;
-  background: var(--orange);
-  border-radius: 999px;
-  transform-origin: left;
-  transform: scaleX(0);
-  transition: transform 1s linear;
 }
 
 .timer-skip {
@@ -1552,12 +1505,12 @@ a.help-link {
   overflow: visible;
 }
 
-/* Invisible, finger-sized tap targets over each data node. */
+/* Invisible tap strip over each date; its points are ringed when tapped. */
 .chart-hit {
   fill: transparent;
   cursor: pointer;
 }
-.chart-hit.active {
+.chart-hit.active .chart-ring {
   fill: rgba(255, 255, 255, 0.10);
   stroke: var(--text);
   stroke-width: 1.5;
@@ -1652,15 +1605,6 @@ a.help-link {
   font-weight: 700;
 }
 
-
-.chart-legend {
-  display: flex;
-  gap: 1.2rem;
-  justify-content: center;
-  margin-top: 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
 
 .chart-meta {
   display: flex;
@@ -2307,3 +2251,229 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 
 .stepper-btn:disabled { opacity: 0.35; }
 .stepper-value { min-width: 3rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ===== CLEAR LOGGING ===== */
+.log-stack.in-workout { padding-top: 0.5rem; gap: 0.5rem; }
+.log-stack > * { min-width: 0; }
+.log-stack .perf-card { padding: 0.65rem 1.1rem; }
+.log-stack .save-btn { padding: 0.8rem; }
+.log-stack .workout-step { min-height: 40px; }
+
+/* The timer is one short line, so it covers less of the screen. */
+.rest-timer-inner { padding: 0.4rem 0.5rem 0.4rem 1rem; }
+.timer-skip { min-height: 40px; }
+
+.set-hint { font-size: 0.75rem; color: var(--text2); padding: 0 0.2rem 0.35rem; }
+
+.set-strip {
+  position: relative;
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.set-strip::-webkit-scrollbar { display: none; }
+
+.set-box {
+  flex: 1 0 auto;
+  min-width: 4.4rem;
+  max-width: 9rem;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.set-box-label { font-size: 0.68rem; font-weight: 600; }
+.set-box-label b { color: var(--orange); }
+.set-box-value { font-size: 0.82rem; font-weight: 700; }
+.set-box.done { background: var(--green-bg); }
+.set-box.done .set-box-value { color: var(--text); }
+.set-box.done:active { opacity: 0.6; }
+.set-box.now { background: var(--blue-bg); color: var(--blue); }
+
+.more-toggle {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 1.1rem;
+  font-size: 0.85rem;
+  color: var(--blue);
+}
+
+.more-toggle:active { opacity: 0.6; }
+.more-hint { padding: 0 1.1rem 0.5rem; font-size: 0.78rem; color: var(--text2); border-bottom: 1px solid var(--sep); }
+.edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.ghost-btn.danger { color: var(--red); }
+
+/* ===== REST PER EXERCISE ===== */
+.rest-row { flex-wrap: wrap; gap: 0.3rem 0; padding: 0; }
+.rest-scope { margin-left: auto; }
+.rest-scope .unit-switch-btn { min-height: 2.5rem; padding: 0 0.9rem; }
+
+.plan-ex-rest { display: flex; align-items: center; gap: 0.3rem; }
+
+.timer-skip { min-height: 2.5rem; }
+.timer-adjust { min-width: 2.75rem; padding: 0.45rem 0.5rem; font-variant-numeric: tabular-nums; }
+.timer-text-group { margin-right: auto; }
+
+/* ===== SUGGESTED WEIGHT AND WARM-UPS ===== */
+.suggestion-value { color: var(--green); }
+.suggestion-reason { grid-column: 1 / -1; font-size: 0.8rem; color: var(--text2); line-height: 1.35; }
+
+#warmups:empty { display: none; }
+
+.warmup-card {
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+
+.warmup-toggle,
+.warmup-step {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-size: 0.88rem;
+  text-align: left;
+}
+
+.warmup-toggle { font-weight: 600; }
+.warmup-toggle[aria-expanded="true"] .picker-chevron { transform: rotate(180deg); }
+.warmup-count { margin-left: auto; font-size: 0.78rem; font-weight: 400; color: var(--text2); }
+.warmup-step { border-top: 1px solid var(--sep); font-variant-numeric: tabular-nums; }
+.warmup-step.done { color: var(--text2); }
+
+.warmup-box {
+  flex-shrink: 0;
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 2px solid var(--text2);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.warmup-step.done .warmup-box { background: var(--green); border-color: var(--green); color: #000; }
+.warmup-note { padding: 0.6rem 1.1rem 0.75rem; border-top: 1px solid var(--sep); font-size: 0.75rem; color: var(--text2); }
+
+/* ===== SUPERSETS AND EFFORT (RIR) ===== */
+.superset-group {
+  border: 1px solid rgba(255, 159, 10, 0.45);
+  border-radius: var(--r-lg);
+}
+
+.superset-tag {
+  color: var(--orange);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* Day card: pull the outline out so names still line up with other rows. */
+.exercise-rows .superset-group { margin: 0.35rem -0.6rem; padding: 0.5rem 0.55rem 0; }
+.exercise-rows .superset-group .superset-tag + .ex-row { border-top: none; padding-top: 0.3rem; }
+.exercise-rows .superset-group + .ex-row { border-top: none; }
+
+/* Workout steps: one outline round the pills that belong together. */
+.workout-steps { align-items: center; }
+
+.workout-steps .superset-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.3rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+}
+
+.workout-steps .superset-tag { padding: 0 0.15rem 0 0.5rem; }
+.superset-next { font-size: 0.85rem; font-weight: 600; color: var(--orange); margin-top: 0.15rem; }
+
+.superset-link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  color: var(--text2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.superset-link:active { opacity: 0.6; }
+.superset-link.active { color: var(--orange); }
+
+.rir-choices { flex: 1; display: flex; gap: 0.35rem; padding: 0.3rem 1rem 0.3rem 0.2rem; }
+
+.rir-btn {
+  flex: 1;
+  min-height: 40px;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.rir-btn.active { background: var(--blue-bg); color: var(--blue); }
+.rir-setting { padding: 0.6rem 0; }
+.rir-help { font-size: 0.78rem; color: var(--text2); margin-top: 0.15rem; }
+
+.rir-toggle {
+  flex-shrink: 0;
+  min-width: 3.5rem;
+  min-height: 40px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rir-toggle.active { background: var(--blue-bg); color: var(--blue); }
+
+/* Keep the remove-day button on screen on narrow phones. */
+.day-title-input { min-width: 0; }
+
+/* ===== STATS CHARTS, BODY FAT AND MUSCLE ===== */
+.chart-axis { stroke: var(--surface3); stroke-width: 1; }
+.chart-axis-label { font-size: 10px; fill: var(--text2); font-variant-numeric: tabular-nums; }
+.chart-panel-title { font-size: 10.5px; font-weight: 700; fill: var(--text2); }
+.chart-end-label { font-size: 10.5px; font-weight: 700; fill: var(--text); }
+.chart-caption { font-size: 0.75rem; line-height: 1.4; color: var(--text2); }
+
+.body-extras { display: flex; gap: 0.6rem; }
+.body-extra { flex: 1; min-width: 0; font-size: 0.75rem; color: var(--text2); }
+.body-extra .weight-input { width: 100%; margin-top: 0.25rem; }
+
+.body-extras-toggle {
+  min-height: 2.5rem;
+  color: var(--blue);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.weight-entry-extras { display: block; margin-top: 0.1rem; font-size: 0.75rem; }
+
+.body-legend { margin: 0.6rem 0 0.3rem; font-size: 0.82rem; }
+.body-legend-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; }
+.body-legend-name { flex: 1; }
+.body-legend-change { color: var(--text2); }
+.body-legend-row b { min-width: 4.5rem; text-align: right; }

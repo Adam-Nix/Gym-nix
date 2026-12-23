@@ -2253,7 +2253,7 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 .stepper-value { min-width: 3rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ===== CLEAR LOGGING ===== */
-.log-stack.in-workout { padding-top: 0.6rem; gap: 0.6rem; }
+.log-stack.in-workout { padding-top: 0.5rem; gap: 0.5rem; }
 .log-stack > * { min-width: 0; }
 .log-stack .perf-card { padding: 0.65rem 1.1rem; }
 .log-stack .save-btn { padding: 0.8rem; }
@@ -2317,7 +2317,7 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 .ghost-btn.danger { color: var(--red); }
 
 /* ===== REST PER EXERCISE ===== */
-.rest-row { flex-wrap: wrap; gap: 0.3rem 0; padding: 0.3rem 0; }
+.rest-row { flex-wrap: wrap; gap: 0.3rem 0; padding: 0; }
 .rest-scope { margin-left: auto; }
 .rest-scope .unit-switch-btn { min-height: 2.5rem; padding: 0 0.9rem; }
 
