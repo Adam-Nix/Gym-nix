@@ -1505,12 +1505,12 @@ a.help-link {
   overflow: visible;
 }
 
-/* Invisible, finger-sized tap targets over each data node. */
+/* Invisible tap strip over each date; its points are ringed when tapped. */
 .chart-hit {
   fill: transparent;
   cursor: pointer;
 }
-.chart-hit.active {
+.chart-hit.active .chart-ring {
   fill: rgba(255, 255, 255, 0.10);
   stroke: var(--text);
   stroke-width: 1.5;
@@ -1605,15 +1605,6 @@ a.help-link {
   font-weight: 700;
 }
 
-
-.chart-legend {
-  display: flex;
-  gap: 1.2rem;
-  justify-content: center;
-  margin-top: 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-}
 
 .chart-meta {
   display: flex;
@@ -2459,3 +2450,30 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 
 /* Keep the remove-day button on screen on narrow phones. */
 .day-title-input { min-width: 0; }
+
+/* ===== STATS CHARTS, BODY FAT AND MUSCLE ===== */
+.chart-axis { stroke: var(--surface3); stroke-width: 1; }
+.chart-axis-label { font-size: 10px; fill: var(--text2); font-variant-numeric: tabular-nums; }
+.chart-panel-title { font-size: 10.5px; font-weight: 700; fill: var(--text2); }
+.chart-end-label { font-size: 10.5px; font-weight: 700; fill: var(--text); }
+.chart-caption { font-size: 0.75rem; line-height: 1.4; color: var(--text2); }
+
+.body-extras { display: flex; gap: 0.6rem; }
+.body-extra { flex: 1; min-width: 0; font-size: 0.75rem; color: var(--text2); }
+.body-extra .weight-input { width: 100%; margin-top: 0.25rem; }
+
+.body-extras-toggle {
+  min-height: 2.5rem;
+  color: var(--blue);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.weight-entry-extras { display: block; margin-top: 0.1rem; font-size: 0.75rem; }
+
+.body-legend { margin: 0.6rem 0 0.3rem; font-size: 0.82rem; }
+.body-legend-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; }
+.body-legend-name { flex: 1; }
+.body-legend-change { color: var(--text2); }
+.body-legend-row b { min-width: 4.5rem; text-align: right; }
