@@ -1063,6 +1063,17 @@ group('Suggested weight and warm-ups', () => {
     eq([2, 2.5, 4, 81, 82.5].map(w => up(w, 'kg')), [2.5, 5, 5, 82.5, 85]);
   });
 
+  test('more reps than the range: more weight, never back to an old lighter one', () => {
+    const o = { name: 'Row', repMin: 8, repMax: 12 };
+    is(suggest([[25, 16, 3]], { ...o, older: [[20, 10, 3]] }), 27.5, 8);
+    is(suggest([[20, 15, 3]], { ...o, older: [[20, 10, 3]] }), 22.5, 8);
+    is(suggest([[20, 15, 3]], o), 22.5, 8);
+  });
+  test('a lighter day with far more reps does not set the heavy weight', () => {
+    is(suggest([[90, 15, 3]], { repMin: 5, repMax: 5, older: [[140, 5, 3]] }), 142.5, 5);
+    eq(suggest([[90, 15, 3]], { repMin: 5, repMax: 5 }), null);
+  });
+
   // Heavy day 5 reps, light day 10 to 12, of the same lift.
   const heavyLight = [[5, 5], [10, 12]];
   test('heavy and light day: each gets its own weight', () => {
@@ -1362,6 +1373,7 @@ group('Whole app (real source)', () => {
     const l = app.log({ exerciseName: 'Bench Press', weightKg: '80,5', reps: '8', dropWeightKg: '60,25' });
     eq([l.weight_kg, l.drop_weight_kg], [80.5, 60.25]);
     app.log({ exerciseName: 'Bench Press', weightKg: '80abc', reps: '8' }); eq(app.state.logs.length, 1);
+    app.log({ exerciseName: 'Bench Press', weightKg: '1,000', reps: '8' }); eq(app.state.logs.length, 1);
     app.fill({ plateWeight: '102,5' }); ok(app.run('renderPlateResult()').includes('1×1.25kg'));
   });
   test('body weight: comma yes, trailing letters no', () => {

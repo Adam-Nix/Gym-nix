@@ -610,9 +610,10 @@ function findByName(list, name) {
 }
 
 // A number as typed, null when empty. Much of Europe types 80,5. Number() rather than
-// parseFloat(), which would read "80abc" as 80.
+// parseFloat(), which would read "80abc" as 80. "1,000" could mean two things: refuse it.
 function typedNumber(text) {
   const value = String(text ?? '').trim();
+  if (/,\d{3}$/.test(value)) return NaN;
   return value ? Number(value.replace(',', '.')) : null;
 }
 
@@ -1281,8 +1282,9 @@ function earlierLogs(name) {
 
 // The sets to judge: the last day most reps were near this range, so the heavy and the
 // light day of one lift don't get each other's weight. If the last day fell short of the
-// range it counts too, so a weight that is too heavy still comes down. But not when it
-// looks like another kind of day: planned that way, much heavier, or under half the reps.
+// range it counts too, so a weight that is too heavy still comes down, and if it went over,
+// so a weight that is too light still goes up. But not when it looks like another kind of
+// day: planned that way, a clearly different weight, or under half or over twice the reps.
 // Null when no day fits.
 function lastDayInRange(name, lo, hi) {
   const days = new Map();
@@ -1305,8 +1307,10 @@ function lastDayInRange(name, lo, hi) {
     && near(last, Math.min(o.repMin, o.repMax), Math.max(o.repMin, o.repMax))));
   const fellShort = last !== fit && mostly(last, s => s.reps < lo)
     && (fit ? heaviest(last) <= heaviest(fit) * 1.1 : mostly(last, s => s.reps * 2 >= lo)) && !plannedElsewhere();
+  const wentOver = last !== fit && mostly(last, s => s.reps > hi)
+    && (fit ? heaviest(last) >= heaviest(fit) : mostly(last, s => s.reps <= hi * 2)) && !plannedElsewhere();
   // Without weight there is only one kind of day.
-  if (fellShort || (!fit && heaviest(last) === 0)) return { sets: last, when: 'last time' };
+  if (fellShort || wentOver || (!fit && heaviest(last) === 0)) return { sets: last, when: 'last time' };
   return fit ? { sets: fit, when: fit === last ? 'last time' : 'last time in this rep range' } : null;
 }
 
