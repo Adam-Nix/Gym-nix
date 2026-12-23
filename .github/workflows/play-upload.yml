@@ -1,0 +1,84 @@
+# Builds the signed app and sends it to the closed test on Google Play.
+# Started by hand: Actions > Send to Google Play > Run workflow. Set-up: docs/play-upload.md
+name: Send to Google Play
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        default: Check the connection only
+        options:
+          - Check the connection only
+          - Send to closed testers
+
+permissions:
+  contents: read
+
+concurrency: play-upload
+
+jobs:
+  play:
+    # Only what is in master goes to testers.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - run: pip install --quiet "google-auth[requests]>=2.35,<3"
+
+      # Fails early, before the slow build, if the key or version number is wrong.
+      - name: Check Google Play
+        if: inputs.action != 'Send to closed testers'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/play_upload.py check
+      - name: Check Google Play and the version number
+        if: inputs.action == 'Send to closed testers'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/play_upload.py check-new
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npx cap sync android
+
+      - name: Build the signed app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PROPERTIES" ]; then
+            echo "::error::Add the secrets ANDROID_KEYSTORE_BASE64 and KEYSTORE_PROPERTIES first. See docs/play-upload.md"; exit 1
+          fi
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/upload.keystore"
+          # Same file as on the PC, but pointing at the key on this machine.
+          printf '%s\n' "$KEYSTORE_PROPERTIES" | tr -d '\r' | grep -v '^[[:space:]]*storeFile' > android/keystore.properties
+          echo "storeFile=$RUNNER_TEMP/upload.keystore" >> android/keystore.properties
+          unset ANDROID_KEYSTORE_BASE64 KEYSTORE_PROPERTIES
+          cd android && bash gradlew bundleRelease --no-daemon
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified" \
+            || { echo "::error::The app was built but not signed"; exit 1; }
+
+      - name: Delete the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore" android/keystore.properties
+
+      - name: Send to closed testers
+        if: inputs.action == 'Send to closed testers'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/play_upload.py upload android/app/build/outputs/bundle/release/app-release.aab
