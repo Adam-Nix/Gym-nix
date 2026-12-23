@@ -892,6 +892,51 @@ group('Starter plans — every exercise exists in the catalog', () => {
   }
 });
 
+// Runs the real functions from web-app.js against a small fake state.
+group('Clear logging: the button and boxes match what a press does', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const names = ['normalizeExerciseName', 'escapeHtml', 'localDateKey', 'kgToDisplay', 'fmtWeight', 'estimateOneRepMax',
+    'getPersonalBestsByExercise', 'workoutSetsDone', 'workoutIndexFor', 'targetWorkoutExercise', 'setSummary', 'setsToday',
+    'renderSets', 'renderTarget', 'saveLabel', 'showSetsInput'];
+  const code = names.map((n) => src.match(new RegExp(`\\nfunction ${n}\\([\\s\\S]*?\\n}`))[0]).join('\n');
+  const load = (state) => new Function('state', `const LB_PER_KG = 2.2046226218;${code}\nreturn { ${names.join(', ')} };`)(state);
+  const bench = { name: 'Bench Press', sets: 4, repMin: 8, repMax: 12, logIds: ['a', 'b'] };
+  const log = (id, extra) => ({ id, exercise_name: 'Bench Press', weight_kg: 80, reps: 8, set_count: 1, logged_at: new Date().toISOString(), ...extra });
+  const base = (extra) => ({ unit: 'kg', logs: [], workout: null, editingLogId: null, form: { exerciseName: 'Bench Press', setCount: '1' }, ...extra });
+  const guided = (extra) => base({ workout: { index: 0, exercises: [bench] }, logs: [log('b'), log('a')], ...extra });
+
+  test('workout button names the set', () => eq(load(guided()).saveLabel(), 'Log set 3 of 4'));
+  test('workout button when all sets are done', () => eq(load(guided({ logs: [log('a', { set_count: 4 })] })).saveLabel(), 'Log extra set 5'));
+  test('off-plan exercise in a workout logs one set', () => {
+    const app = load(guided({ form: { exerciseName: 'Plank', setCount: '3' } }));
+    eq(app.saveLabel(), 'Log 1 set');
+    notOk(app.showSetsInput());
+  });
+  test('plain log follows the Sets box', () => {
+    for (const [value, label] of [['', 'Log 1 set'], ['1', 'Log 1 set'], ['3', 'Log 3 sets'], ['0', 'Log sets'], ['x', 'Log sets']]) {
+      eq(load(base({ form: { exerciseName: 'Bench Press', setCount: value } })).saveLabel(), label);
+    }
+  });
+  test('Sets box returns for an older entry holding several sets', () => {
+    ok(load(guided({ logs: [log('a', { set_count: 3 })], editingLogId: 'a' })).showSetsInput());
+    notOk(load(guided({ editingLogId: 'a' })).showSetsInput());
+  });
+  test('boxes: done, now and to come', () => {
+    const html = load(guided()).renderSets();
+    eq((html.match(/data-action="edit-log"/g) || []).length, 2);
+    ok(html.includes('80 kg × 8') && html.includes('Now') && html.includes('Set 4'));
+  });
+  test('an entry of three sets counts as three', () => ok(load(guided({ logs: [log('a', { set_count: 3 })] })).renderSets().includes('Sets 1–3')));
+  test('outside a workout only sets from today show', () => {
+    const app = load(base({ logs: [log('a'), log('old', { logged_at: '2020-01-01T10:00:00Z' })] }));
+    eq((app.renderSets().match(/edit-log/g) || []).length, 1);
+  });
+  test('target is reps in a workout, best set otherwise', () => {
+    ok(load(guided()).renderTarget(null).includes('8–12 reps'));
+    ok(load(base()).renderTarget({ best: log('a') }).includes('80 kg × 8 reps'));
+  });
+});
+
 // ─── Summary ───────────────────────────────────────────────────────────────
 const total = passed + failed;
 console.log(`\n${'─'.repeat(50)}`);

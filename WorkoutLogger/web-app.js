@@ -252,7 +252,7 @@ const state = {
     pastePlanText: '',
     plateWeight: '',
     barWeight: localStorage.getItem(UNIT_KEY) === 'lb' ? '45' : '20',
-    dropEnabled: false,
+    moreOpen: false,
     dropWeightKg: '',
     dropReps: '',
     customName: '',
@@ -278,6 +278,7 @@ const state = {
   workout: null,
   planEditMode: false,
   editingLogId: null,
+  editReturnName: null,
   progressExercise: null,
   statsProgressExercise: null,
   bodyWeightLogs: [],
@@ -771,7 +772,7 @@ function resetLogForm(keepExercise = true) {
     reps: '',
     setCount: '1',
     note: '',
-    dropEnabled: false,
+    moreOpen: false,
     dropWeightKg: '',
     dropReps: '',
   };
@@ -789,7 +790,9 @@ function addWorkoutLog() {
 
   const parsedWeight = state.form.weightKg.trim() ? Number(state.form.weightKg) : null;
   const parsedReps = state.form.reps.trim() ? Number(state.form.reps) : null;
-  const parsedSets = state.form.setCount.trim() ? Number(state.form.setCount) : 1;
+  // In a guided workout one press is always one set.
+  const oneSet = !!state.workout && !state.editingLogId;
+  const parsedSets = !oneSet && state.form.setCount.trim() ? Number(state.form.setCount) : 1;
 
   if ((parsedWeight !== null && Number.isNaN(parsedWeight)) || (parsedReps !== null && Number.isNaN(parsedReps))) {
     showError('Weight and reps must be valid numbers.'); return;
@@ -804,8 +807,8 @@ function addWorkoutLog() {
     showError('Sets must be a whole number between 1 and 20.'); return;
   }
 
-  const parsedDropWeight = state.form.dropEnabled && state.form.dropWeightKg.trim() ? Number(state.form.dropWeightKg) : null;
-  const parsedDropReps = state.form.dropEnabled && state.form.dropReps.trim() ? Number(state.form.dropReps) : null;
+  const parsedDropWeight = state.form.dropWeightKg.trim() ? Number(state.form.dropWeightKg) : null;
+  const parsedDropReps = state.form.dropReps.trim() ? Number(state.form.dropReps) : null;
   if (parsedDropWeight !== null && (Number.isNaN(parsedDropWeight) || parsedDropWeight < 0 || parsedDropWeight > maxWeightInput())) {
     showError(`Drop weight must be between 0 and ${maxWeightInput()} ${state.unit}.`); return;
   }
@@ -821,11 +824,8 @@ function addWorkoutLog() {
       if (l.id !== state.editingLogId) return l;
       return { ...l, exercise_name: exerciseName, weight_kg: weightKgVal, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: dropWeightKgVal, drop_reps: parsedDropReps };
     });
-    state.editingLogId = null;
     saveLogs().catch(err => console.error('Failed to save edit', err));
-    resetLogForm(false);
-    if (state.workout) goToWorkoutExercise(state.workout.index);
-    state.activeTab = TAB.history;
+    leaveEdit();
     render();
     return;
   }
@@ -845,13 +845,12 @@ function addWorkoutLog() {
     pr: isPR,
   });
   saveLogs().catch((err) => console.error('Failed to persist workout log', err));
-  state.form.exerciseName = exerciseName;
-  resetLogForm(true);
+  // Stay here with the same numbers filled in, ready for the next set.
+  resetLogForm(false);
+  loadLastUsed(exerciseName);
   if (state.workout) {
     recordWorkoutSet(exerciseName, logId);
     if (!nextWorkoutIndex()) { finishWorkout(); return; }
-  } else {
-    state.activeTab = TAB.history;
   }
   startRestTimer(category === 'Big');
   render();
@@ -917,16 +916,26 @@ function goToWorkoutExercise(index) {
   saveWorkout();
 }
 
-// Credit a set to the workout, then load whatever comes next. A set of an exercise
-// that isn't in the plan is still logged, it just doesn't move the workout on.
-function recordWorkoutSet(exerciseName, logId) {
+// Where a set of this exercise counts in the workout, or -1 if it isn't in the plan.
+function workoutIndexFor(exerciseName) {
   const { exercises, index } = state.workout;
   const same = (ex) => normalizeExerciseName(ex.name) === normalizeExerciseName(exerciseName);
-  const at = same(exercises[index]) ? index : exercises.findIndex(same);
-  if (at >= 0) {
-    exercises[at].logIds.push(logId);
-    state.workout.index = at;
-  }
+  return same(exercises[index]) ? index : exercises.findIndex(same);
+}
+
+// The plan exercise the next logged set counts towards, or null.
+function targetWorkoutExercise() {
+  if (!state.workout || state.editingLogId) return null;
+  return state.workout.exercises[workoutIndexFor(state.form.exerciseName)] || null;
+}
+
+// Credit a set to the workout, then load whatever comes next. A set of an exercise
+// that isn't in the plan is still logged, but the workout stays where it was.
+function recordWorkoutSet(exerciseName, logId) {
+  const at = workoutIndexFor(exerciseName);
+  if (at < 0) return;
+  state.workout.exercises[at].logIds.push(logId);
+  state.workout.index = at;
   const next = nextWorkoutIndex();
   goToWorkoutExercise(next ? next.index : state.workout.index);
 }
@@ -964,14 +973,13 @@ function renderWorkoutCard() {
   const w = state.workout;
   const ex = w.exercises[w.index];
   const done = workoutSetsDone(ex);
-  const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
   return `
     <div class="workout-card">
       <div class="workout-head">
         <div>
           <div class="workout-kicker">${escapeHtml(w.title)} · exercise ${w.index + 1} of ${w.exercises.length}</div>
           <div class="workout-now">${escapeHtml(ex.name)}</div>
-          <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`} · aim for ${reps} reps</div>
+          <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`}</div>
         </div>
         <button class="workout-finish-btn" data-action="finish-workout">Finish</button>
       </div>
@@ -1000,24 +1008,43 @@ function applyPlanTemplate(id) {
 function startEditLog(id) {
   const entry = state.logs.find(l => l.id === id);
   if (!entry) return;
+  // Opened from the Log screen: come back to the same exercise afterwards.
+  if (!state.editingLogId) state.editReturnName = state.activeTab === TAB.log ? state.form.exerciseName : null;
   state.editingLogId = id;
   state.form.exerciseName = entry.exercise_name;
   state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
   state.form.note = entry.note || '';
-  state.form.dropEnabled = !!(entry.drop_weight_kg != null || entry.drop_reps != null);
+  state.form.moreOpen = entry.drop_weight_kg != null || entry.drop_reps != null || !!entry.note;
   state.form.dropWeightKg = entry.drop_weight_kg != null ? String(kgToDisplay(entry.drop_weight_kg)) : '';
   state.form.dropReps = entry.drop_reps != null ? String(entry.drop_reps) : '';
   state.activeTab = TAB.log;
   render();
 }
 
-function cancelEditLog() {
+// Back to the running workout or the exercise being logged, otherwise to History.
+function leaveEdit() {
+  const name = state.editReturnName;
   state.editingLogId = null;
+  state.editReturnName = null;
   resetLogForm(false);
-  if (state.workout) goToWorkoutExercise(state.workout.index);
+  state.activeTab = state.workout || name ? TAB.log : TAB.history;
+  if (state.workout && (!name || workoutIndexFor(name) >= 0)) goToWorkoutExercise(state.workout.index);
+  else if (name) loadLastUsed(name);
+}
+
+function cancelEditLog() {
+  leaveEdit();
   render();
+}
+
+// Select an exercise with the weight and reps of its latest set.
+function loadLastUsed(name) {
+  const last = state.logs.find(l => l.exercise_name === name);
+  state.form.exerciseName = name;
+  state.form.weightKg = last?.weight_kg != null ? String(kgToDisplay(last.weight_kg)) : '';
+  state.form.reps = last?.reps != null ? String(last.reps) : '';
 }
 
 function deleteLog(id) {
@@ -1027,6 +1054,11 @@ function deleteLog(id) {
   state.undoEntry = entry;
   state.logs = state.logs.filter((item) => item.id !== id);
   saveLogs().catch((err) => console.error('Failed to persist delete', err));
+  if (state.editingLogId === id) {
+    const tab = state.activeTab;
+    leaveEdit();
+    if (tab === TAB.history) state.activeTab = tab;
+  }
   render();
   state.undoTimerId = setTimeout(() => { state.undoEntry = null; state.undoTimerId = null; render(); }, 5000);
 }
@@ -1045,11 +1077,13 @@ function undoDelete() {
 function quickLogEntry(id) {
   const entry = state.logs.find((l) => l.id === id);
   if (!entry) return;
+  state.editingLogId = null;
+  resetLogForm(false);
   state.form.exerciseName = entry.exercise_name;
+  if (state.workout && workoutIndexFor(entry.exercise_name) >= 0) goToWorkoutExercise(workoutIndexFor(entry.exercise_name));
   state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
-  state.form.note = '';
   state.activeTab = TAB.log;
   render();
 }
@@ -1411,11 +1445,15 @@ function importPlanFromPaste() {
 function saveSessionAsPlanDay(dateKey) {
   const session = getGroupedSessions().find(s => s.dateKey === dateKey);
   if (!session) return;
-  const seen = new Set();
   const exercises = [];
   for (const entry of session.entries) {
-    if (seen.has(entry.exercise_name)) continue;
-    seen.add(entry.exercise_name);
+    // Sets are usually logged one by one: add them up into one plan exercise.
+    const seen = exercises.find(ex => ex.name === entry.exercise_name);
+    if (seen) {
+      seen.sets = Math.min(20, seen.sets + (entry.set_count || 1));
+      if (entry.reps) { seen.repMin = Math.min(seen.repMin, entry.reps); seen.repMax = Math.max(seen.repMax, entry.reps); }
+      continue;
+    }
     const match = catalog.find(c => c.name === entry.exercise_name);
     const sets = entry.set_count || 1;
     const reps = entry.reps || 8;
@@ -1607,11 +1645,6 @@ function updateTimerBar() {
   const secs = state.restTimer.remaining % 60;
   const display = document.getElementById('timer-display');
   if (display) display.textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
-  const fill = document.getElementById('timer-fill');
-  if (fill) {
-    const pct = 1 - state.restTimer.remaining / state.restTimer.total;
-    fill.style.transform = `scaleX(${pct})`;
-  }
 }
 
 function updateBottomNav() {
@@ -2154,21 +2187,107 @@ function renderPlan(stats) {
     </div>`;
 }
 
+function setSummary(log) {
+  const weight = log.weight_kg != null ? `${fmtWeight(log.weight_kg)} ${state.unit}` : '';
+  const reps = log.reps != null ? (weight ? log.reps : `${log.reps} reps`) : '';
+  return [weight, reps].filter(Boolean).join(' × ') || 'Done';
+}
+
+// Today's entries for an exercise, oldest first.
+function setsToday(name) {
+  const today = localDateKey();
+  return state.logs.filter(l => l.exercise_name === name && localDateKey(new Date(l.logged_at)) === today).reverse();
+}
+
+// One box per set: the logged ones (tap to edit) and, in a workout, the ones to come.
+function renderSets() {
+  const ex = targetWorkoutExercise();
+  const logs = ex ? state.logs.filter(l => ex.logIds.includes(l.id)).reverse() : setsToday(state.form.exerciseName);
+  if (state.editingLogId || (!ex && logs.length === 0)) return '';
+  const pbs = getPersonalBestsByExercise();
+  let done = 0;
+  const boxes = logs.map((l) => {
+    const from = done + 1;
+    done += l.set_count || 1;
+    const isPR = l.pr && estimateOneRepMax(l.weight_kg, l.reps) >= (pbs.get(l.exercise_name) ?? Infinity) - 1e-9;
+    const drop = l.drop_weight_kg != null || l.drop_reps != null;
+    return `<button class="set-box done" data-action="edit-log" data-id="${escapeHtml(l.id)}">
+      <span class="set-box-label">${done > from ? `Sets ${from}–${done}` : `Set ${from}`} ✓${isPR ? ' <b>PR</b>' : ''}${drop ? ' + drop' : ''}</span>
+      <span class="set-box-value">${setSummary(l)}</span>
+    </button>`;
+  });
+  for (let n = done + 1; ex && n <= ex.sets; n++) {
+    boxes.push(`<div class="set-box${n === done + 1 ? ' now' : ''}"><span class="set-box-label">Set ${n}</span><span class="set-box-value">${n === done + 1 ? 'Now' : '–'}</span></div>`);
+  }
+  const hint = ex
+    ? (logs.length ? 'Tap a logged set to change it.' : 'Each press of the button logs one set.')
+    : 'Logged today. Tap a set to change it.';
+  return `
+    <div>
+      <div class="set-hint">${hint}</div>
+      <div class="set-strip">${boxes.join('')}</div>
+    </div>`;
+}
+
+// What to aim for: the planned reps in a workout, otherwise the best set so far.
+function renderTarget(comparison) {
+  const ex = targetWorkoutExercise();
+  if (ex) {
+    const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
+    return `<div><div class="perf-label">Target</div><div class="perf-value">${reps} reps</div></div>`;
+  }
+  const best = comparison?.best;
+  return `<div><div class="perf-label">Best set</div><div class="perf-value ${best ? 'pr-color' : ''}">${best ? `${fmtWeight(best.weight_kg)} ${state.unit} × ${best.reps ?? 1} reps` : '–'}</div></div>`;
+}
+
+// The button says exactly what a press will do.
+function saveLabel() {
+  if (state.editingLogId) return 'Save changes';
+  const ex = targetWorkoutExercise();
+  if (ex) {
+    const next = workoutSetsDone(ex) + 1;
+    return next > ex.sets ? `Log extra set ${next}` : `Log set ${next} of ${ex.sets}`;
+  }
+  if (state.workout) return 'Log 1 set';
+  const sets = state.form.setCount.trim() ? Number(state.form.setCount) : 1;
+  if (!Number.isInteger(sets) || sets < 1 || sets > 20) return 'Log sets';
+  return `Log ${sets} set${sets === 1 ? '' : 's'}`;
+}
+
+// Hidden for sets of a running workout, except an older entry that holds several.
+function showSetsInput() {
+  if (!state.workout) return true;
+  const entry = state.logs.find(l => l.id === state.editingLogId);
+  return !!entry && (entry.set_count > 1 || !state.workout.exercises.some(ex => ex.logIds.includes(entry.id)));
+}
+
+// Drop set and notes, closed unless wanted.
+function renderMore() {
+  const { moreOpen, dropWeightKg, dropReps, note } = state.form;
+  const filled = !moreOpen && [dropWeightKg, dropReps, note].some(v => v.trim());
+  return `
+        <button class="more-toggle" data-action="toggle-more" aria-expanded="${moreOpen}">
+          <span>Drop set or note${filled ? ' (added)' : ''}</span><span aria-hidden="true">${moreOpen ? '−' : '+'}</span>
+        </button>
+        ${moreOpen ? `
+        <div class="more-hint">Drop set: lower the weight and keep going without resting. Logged as part of this set.</div>
+        <div class="input-row"><span class="input-row-label">Lower weight</span><input class="input-field" data-field="dropWeightKg" aria-label="Drop set weight in ${state.unit}" value="${escapeHtml(dropWeightKg)}" inputmode="decimal" placeholder="${state.unit}, e.g. ${state.unit === 'lb' ? '165' : '75'}" /></div>
+        <div class="input-row"><span class="input-row-label">Reps at that weight</span><input class="input-field" data-field="dropReps" aria-label="Drop set reps" value="${escapeHtml(dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>
+        <div class="input-row"><span class="input-row-label">Note</span><input class="input-field" data-field="note" aria-label="Note" value="${escapeHtml(note)}" placeholder="Optional" maxlength="500" /></div>` : ''}`;
+}
+
 function renderLog(comparison) {
   const suggestions = getSuggestions();
   const isEditing = !!state.editingLogId;
   const inWorkout = !!state.workout && !isEditing;
   // The workout card already names the exercise; repeat it only when off-plan.
   const showPicker = !inWorkout || state.form.exerciseName !== state.workout.exercises[state.workout.index].name;
-  const lastStr = comparison?.latest ? `${fmtWeight(comparison.latest.weight_kg)} ${state.unit} × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
-  const bestStr = comparison?.best ? `${Math.round(kgToDisplay(comparison.best._e1rm))} ${state.unit}` : '–';
-  const bestSub = comparison?.best ? `${fmtWeight(comparison.best.weight_kg)} ${state.unit} × ${comparison.best.reps ?? 1} reps` : '';
-
+  const lastStr = comparison?.latest ? `${comparison.latest.weight_kg != null ? `${fmtWeight(comparison.latest.weight_kg)} ${state.unit} × ` : ''}${comparison.latest.reps ?? '–'} reps` : 'No history yet';
   return `
-    <div class="page-header">
+    ${inWorkout ? '' : `<div class="page-header">
       <div class="page-title">${isEditing ? 'Edit Set' : 'Log Set'}</div>
-    </div>
-    <div class="log-stack">
+    </div>`}
+    <div class="log-stack${inWorkout ? ' in-workout' : ''}">
       ${inWorkout ? renderWorkoutCard() : ''}
       ${showPicker ? `<button class="exercise-picker-btn" data-action="open-picker">
         <div class="picker-btn-inner">
@@ -2182,34 +2301,32 @@ function renderLog(comparison) {
           <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}" data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
         `).join('')}
       </div>`}
-      ${comparison ? `
+      ${comparison || targetWorkoutExercise() ? `
         <div class="perf-card">
           <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
-          <div><div class="perf-label">Best · est. 1RM</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div>${bestSub ? `<div class="perf-sub">${escapeHtml(bestSub)}</div>` : ''}</div>
+          ${renderTarget(comparison)}
         </div>` : ''}
+      ${renderSets()}
       <div class="input-card">
         <div class="input-row">
           <span class="input-row-label">Weight</span>
-          <input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '225' : '100'}" />
+          <input class="input-field" data-field="weightKg" aria-label="Weight" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '225' : '100'}" />
           <div class="unit-switch" role="group" aria-label="Weight unit">
             <button class="unit-switch-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg" aria-pressed="${state.unit === 'kg'}">kg</button>
             <button class="unit-switch-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb" aria-pressed="${state.unit === 'lb'}">lb</button>
           </div>
         </div>
-        <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
-        <div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>
-        <div class="input-row drop-toggle-row">
-          <span class="input-row-label">Drop set</span>
-          <button class="drop-toggle-btn${state.form.dropEnabled ? ' active' : ''}" data-action="toggle-drop-set">${state.form.dropEnabled ? 'On' : 'Off'}</button>
-        </div>
-        ${state.form.dropEnabled ? `
-        <div class="drop-divider"></div>
-        <div class="input-row"><span class="input-row-label">Drop to ${state.unit}</span><input class="input-field" data-field="dropWeightKg" value="${escapeHtml(state.form.dropWeightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '165' : '75'}" /></div>
-        <div class="input-row"><span class="input-row-label">Drop reps</span><input class="input-field" data-field="dropReps" value="${escapeHtml(state.form.dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>` : ''}
-        <div class="input-row"><span class="input-row-label">Notes</span><input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}" placeholder="Optional" maxlength="500" /></div>
+        <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" aria-label="Reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
+        ${showSetsInput() ? `<div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" aria-label="Sets" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>` : ''}
+        ${renderMore()}
       </div>
-      <button class="save-btn" data-action="save-log">${isEditing ? 'Update Set' : 'Log Set'}</button>
-      ${isEditing ? `<button class="ghost-btn" data-action="cancel-edit">Cancel</button>` : ''}
+      <button class="save-btn" data-action="save-log">${saveLabel()}</button>
+      ${inWorkout && showPicker ? `<button class="ghost-btn" data-action="workout-goto" data-index="${state.workout.index}">Back to ${escapeHtml(state.workout.exercises[state.workout.index].name)}</button>` : ''}
+      ${isEditing ? `<div class="edit-actions">
+        <button class="ghost-btn" data-action="cancel-edit">Cancel</button>
+        <button class="ghost-btn danger" data-action="delete-log" data-id="${escapeHtml(state.editingLogId)}">Delete</button>
+      </div>` : ''}
+      ${state.undoEntry ? `<div class="undo-toast"><span>Set deleted</span><button class="undo-btn" data-action="undo-delete">Undo</button></div>` : ''}
     </div>`;
 }
 
@@ -2292,7 +2409,7 @@ function renderHistory(stats) {
                       return `
                       <div class="hist-set-row">
                         <div class="hist-set-left">
-                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps × ${entry.set_count} sets${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}</span>
+                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps${entry.set_count > 1 ? ` × ${entry.set_count} sets` : ''}${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}</span>
                           ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
                         </div>
                         <div class="hist-right">
@@ -2575,6 +2692,10 @@ function render() {
     : state.toastMessage ? `<div class="app-toast" role="status">${escapeHtml(state.toastMessage)}</div>` : '';
   app.innerHTML = tabContent + renderPicker() + renderWelcomeCard() + notice;
   restoreFocus(focus);
+  // Keep the current set in view when there are more than fit.
+  const strip = app.querySelector('.set-strip');
+  const box = strip && (strip.querySelector('.now') || strip.lastElementChild);
+  if (box) strip.scrollLeft = box.offsetLeft + box.offsetWidth - strip.clientWidth;
   updateBottomNav();
   updateTimerBar();
 }
@@ -2614,6 +2735,11 @@ document.addEventListener('input', (event) => {
   const field = target.dataset.field;
   if (!field) return;
   state.form[field] = target.value;
+
+  if (field === 'setCount') {
+    const btn = document.querySelector('.save-btn');
+    if (btn) btn.textContent = saveLabel();
+  }
 
   if (field === 'search' && state.pickerOpen) {
     const list = document.querySelector('.sheet-list');
@@ -2721,7 +2847,11 @@ document.addEventListener('click', (event) => {
     if (state.pickerMode === 'plan' && state.pickerTargetDay !== null) {
       addExerciseToPlanDay(state.pickerTargetDay, name);
     } else {
-      state.form.exerciseName = name; state.pickerOpen = false; state.form.search = ''; render();
+      // Another exercise must not inherit the weight and reps of the last one.
+      if (!state.editingLogId && state.form.exerciseName && state.form.exerciseName !== name) resetLogForm(false);
+      state.form.exerciseName = name; state.pickerOpen = false; state.form.search = '';
+      if (state.workout && !state.editingLogId && workoutIndexFor(name) >= 0) goToWorkoutExercise(workoutIndexFor(name));
+      render();
     }
     return;
   }
@@ -2737,12 +2867,7 @@ document.addEventListener('click', (event) => {
   if (action === 'add-day') { addDayToPlan(); return; }
   if (action === 'remove-day') { removeDayFromPlan(Number(target.dataset.dayIndex)); return; }
   if (action === 'remove-plan-ex') { removeExerciseFromDay(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
-  if (action === 'toggle-drop-set') {
-    state.form.dropEnabled = !state.form.dropEnabled;
-    if (!state.form.dropEnabled) { state.form.dropWeightKg = ''; state.form.dropReps = ''; }
-    render();
-    return;
-  }
+  if (action === 'toggle-more') { state.form.moreOpen = !state.form.moreOpen; render(); return; }
   if (action === 'save-log') { addWorkoutLog(); return; }
   if (action === 'cancel-edit') { cancelEditLog(); return; }
   if (action === 'edit-log') { startEditLog(target.dataset.id); return; }
