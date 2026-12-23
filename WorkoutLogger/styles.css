@@ -2335,3 +2335,49 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 .timer-skip { min-height: 2.5rem; }
 .timer-adjust { min-width: 2.75rem; padding: 0.45rem 0.5rem; font-variant-numeric: tabular-nums; }
 .timer-text-group { margin-right: auto; }
+
+/* ===== SUGGESTED WEIGHT AND WARM-UPS ===== */
+.suggestion-value { color: var(--green); }
+.suggestion-reason { grid-column: 1 / -1; font-size: 0.8rem; color: var(--text2); line-height: 1.35; }
+
+#warmups:empty { display: none; }
+
+.warmup-card {
+  background: var(--surface);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+
+.warmup-toggle,
+.warmup-step {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-size: 0.88rem;
+  text-align: left;
+}
+
+.warmup-toggle { font-weight: 600; }
+.warmup-toggle[aria-expanded="true"] .picker-chevron { transform: rotate(180deg); }
+.warmup-count { margin-left: auto; font-size: 0.78rem; font-weight: 400; color: var(--text2); }
+.warmup-step { border-top: 1px solid var(--sep); font-variant-numeric: tabular-nums; }
+.warmup-step.done { color: var(--text2); }
+
+.warmup-box {
+  flex-shrink: 0;
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 2px solid var(--text2);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.warmup-step.done .warmup-box { background: var(--green); border-color: var(--green); color: #000; }
+.warmup-note { padding: 0.6rem 1.1rem 0.75rem; border-top: 1px solid var(--sep); font-size: 0.75rem; color: var(--text2); }

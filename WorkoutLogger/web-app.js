@@ -915,8 +915,12 @@ function goToWorkoutExercise(index) {
   resetLogForm(false);
   state.form.exerciseName = ex.name;
   const last = state.logs.find(l => l.exercise_name === ex.name);
-  if (last?.weight_kg != null) state.form.weightKg = String(kgToDisplay(last.weight_kg));
-  const reps = last && ex.logIds.includes(last.id) ? last.reps : ex.repMax;
+  const started = last && ex.logIds.includes(last.id);
+  // First set: start from the suggestion shown on screen. After that, repeat the last set.
+  const target = started ? null : suggestTarget(ex);
+  const weightKg = target?.weightKg ?? last?.weight_kg;
+  if (weightKg != null) state.form.weightKg = String(kgToDisplay(weightKg));
+  const reps = started ? last.reps : target?.reps ?? ex.repMax;
   state.form.reps = reps != null ? String(reps) : '';
   saveWorkout();
 }
@@ -997,6 +1001,162 @@ function renderWorkoutCard() {
       </div>
     </div>`;
 }
+
+// ===== SUGGESTED WEIGHT AND WARM-UPS =====
+// Double progression: add reps until every planned set reaches the top of the range,
+// then add a little weight and start again from the bottom of it. All of this works in
+// the unit on screen, so lb users are never offered a converted kg number.
+
+function getEquipment(name) {
+  return catalog.find(c => normalizeExerciseName(c.name) === normalizeExerciseName(name))?.equipment;
+}
+
+// Smallest jump most gyms can load. Kg dumbbells go up in 1s when light, and in
+// 2s or 2.5s after that depending on the gym, so follow the weight being used.
+function weightStep(equipment, weight) {
+  if (state.unit === 'lb') return 5;
+  if (equipment === 'Dumbbell') {
+    if (weight < 10 && weight % 1 === 0) return 1;
+    if (weight % 2.5 !== 0 && weight % 2 === 0) return 2;
+  }
+  return 2.5;
+}
+
+function roundToStep(weight, step) {
+  return Math.ceil(weight / step - 0.5 - 1e-9) * step;
+}
+
+// What to aim for, from the last day this exercise was trained before this workout.
+// weightKg is null when no weight was used. Null when there is nothing to go on.
+function suggestTarget(ex) {
+  const running = new Set((state.workout?.exercises || []).flatMap(e => e.logIds));
+  const name = normalizeExerciseName(ex.name);
+  const past = state.logs.filter(l => l.reps != null && !running.has(l.id) && normalizeExerciseName(l.exercise_name) === name);
+  if (past.length === 0) return null;
+  const day = localDateKey(new Date(past[0].logged_at));
+  // One item per set, oldest first. The drop part of a drop set is left out.
+  const all = past.filter(l => localDateKey(new Date(l.logged_at)) === day).reverse()
+    .flatMap(l => Array(l.set_count || 1).fill({ weight: kgToDisplay(l.weight_kg) || 0, reps: l.reps }));
+
+  const lo = Math.min(ex.repMin, ex.repMax);
+  const hi = Math.max(ex.repMin, ex.repMax);
+  const wellShort = (set) => set.reps <= lo - 2;
+  let sets = all;
+  let weight;
+  // Judge the heaviest weight, but skip past a heavy single done on top of normal sets.
+  for (;;) {
+    weight = Math.max(...sets.map(s => s.weight));
+    const top = sets.filter(s => s.weight === weight);
+    if (top.length === sets.length || !top.every(wellShort) || top.length * 2 >= sets.length) { sets = top; break; }
+    sets = sets.filter(s => s.weight < weight);
+  }
+
+  const equipment = getEquipment(ex.name);
+  const step = weightStep(equipment, weight);
+  const result = (value, reps, reason) => ({ weightKg: value > 0 ? displayToKg(value) : null, reps, reason });
+
+  if (sets.filter(s => s.reps >= hi).length >= ex.sets) {
+    const hit = `You hit ${hi} on ${sets.every(s => s.reps >= hi) ? 'every set' : `${ex.sets} sets`} last time`;
+    if (weight === 0) return result(0, hi, `${hit}. If it feels easy, do a few more or add weight.`);
+    const heavier = roundToStep(weight + step, step);
+    if (heavier <= maxWeightInput()) return result(heavier, lo, `${hit}, so try a little more weight.`);
+  }
+
+  if (weight > 0 && sets.filter(wellShort).length * 2 > sets.length) {
+    const bar = Number(BAR_OPTIONS[state.unit][0]);
+    let lighter = roundToStep(weight - Math.max(step, weight * 0.05), step);
+    if (equipment === 'Barbell' && weight >= bar) lighter = Math.max(lighter, bar);
+    if (lighter > 0 && lighter < weight) return result(lighter, lo, `Most sets were under ${lo} last time, so try a little less weight.`);
+  }
+
+  // Keep a weight that can be loaded as it is; tidy one logged in the other unit.
+  const same = weight % 1 === 0 || weight % 1.25 === 0 ? weight : Math.max(step, roundToStep(weight, step));
+  const best = Math.max(...sets.map(s => s.reps));
+  const list = sets.every(s => s.reps === best) ? `${sets.length} set${sets.length === 1 ? '' : 's'} of ${best}` : `${sets.map(s => s.reps).join(', ')} reps`;
+  const goal = `${ex.sets === 1 ? 'your set reaches' : `all ${ex.sets} sets reach`} ${hi}`;
+  return result(same, Math.min(hi, Math.max(lo, best + 1)), `Last time${sets.length < all.length ? ' at this weight' : ''}: ${list}. ${weight > 0 ? `Add weight once ${goal}.` : `Build up until ${goal}.`}`);
+}
+
+// The workout exercise on screen, or null when editing or logging something else.
+function shownWorkoutExercise() {
+  const ex = state.editingLogId ? null : state.workout?.exercises[state.workout.index];
+  return ex && ex.name === state.form.exerciseName ? ex : null;
+}
+
+// Why this weight. Only before the first set, to keep the screen short after that.
+function renderSuggestionReason() {
+  const ex = shownWorkoutExercise();
+  const target = ex && workoutSetsDone(ex) === 0 ? suggestTarget(ex) : null;
+  return target ? `<div class="suggestion-reason">${escapeHtml(target.reason)}</div>` : '';
+}
+
+// Warm-up sets for a working weight in the unit on screen, lightest first.
+function warmupSteps(weight, equipment) {
+  if (!(weight > 0) || weight > maxWeightInput()) return [];
+  const bar = Number(BAR_OPTIONS[state.unit][0]);
+  const step = weightStep(equipment, weight);
+  const lightest = equipment === 'Barbell' ? bar : step;
+  const plan = weight < bar * 2 ? [[0.5, 8], [0.75, 4]] : [[0.4, 8], [0.6, 5], [0.8, 3]];
+  if (equipment === 'Barbell' && weight >= bar * 4) plan.unshift([0, 10]); // empty bar first
+  const steps = [];
+  for (const [part, reps] of plan) {
+    const w = Math.max(lightest, roundToStep(weight * part, step));
+    if (w < weight && w > (steps[steps.length - 1]?.weight ?? 0)) steps.push({ weight: w, reps });
+  }
+  return steps;
+}
+
+// Always leaves its container on the page, so typing a weight can fill it in
+// without redrawing the input that has the focus.
+function renderWarmups() {
+  return `<div id="warmups">${renderWarmupSteps()}</div>`;
+}
+
+function renderWarmupSteps() {
+  const ex = shownWorkoutExercise();
+  if (!ex || workoutSetsDone(ex) > 0 || (ex.category ?? getCatalogCategory(ex.name)) !== 'Big') return '';
+  const equipment = getEquipment(ex.name);
+  if (equipment === 'Bodyweight' || equipment === 'Other') return '';
+  const steps = warmupSteps(Number(state.form.weightKg), equipment);
+  if (steps.length === 0) return '';
+  const ticked = ex.warmupsDone || [];
+  const done = steps.filter(s => ticked.includes(s.reps)).length;
+  return `
+    <div class="warmup-card">
+      <button class="warmup-toggle" data-action="toggle-warmups" aria-expanded="${!!ex.warmupsOpen}">
+        <span>Warm-up</span>
+        <span class="warmup-count">${done > 0 ? `${done} of ${steps.length} done` : `${steps.length} light set${steps.length === 1 ? '' : 's'}`}</span>
+        <svg class="picker-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      ${ex.warmupsOpen ? `
+      ${steps.map(s => {
+        const on = ticked.includes(s.reps);
+        return `<button class="warmup-step${on ? ' done' : ''}" role="checkbox" aria-checked="${on}" data-action="tick-warmup" data-reps="${s.reps}"><span class="warmup-box" aria-hidden="true">${on ? '✓' : ''}</span>${s.weight} ${state.unit} × ${s.reps} reps</button>`;
+      }).join('')}
+      <div class="warmup-note">Based on the weight below. Not saved to your history.</div>` : ''}
+    </div>`;
+}
+
+function toggleWarmups() {
+  const ex = shownWorkoutExercise();
+  if (!ex) return;
+  ex.warmupsOpen = !ex.warmupsOpen;
+  saveWorkout();
+  render();
+}
+
+// Ticks are kept by rep count: it is different for every step and, unlike the
+// weight, stays the same when the working weight changes.
+function tickWarmup(reps) {
+  const ex = shownWorkoutExercise();
+  if (!ex) return;
+  const ticked = ex.warmupsDone || [];
+  ex.warmupsDone = ticked.includes(reps) ? ticked.filter(r => r !== reps) : [...ticked, reps];
+  saveWorkout();
+  render();
+}
+
+// ===== PLAN AND LOG ACTIONS =====
 
 function applyPlanTemplate(id) {
   const template = PLAN_TEMPLATES.find(t => t.id === id);
@@ -2440,7 +2600,10 @@ function renderTarget(comparison) {
   const ex = targetWorkoutExercise();
   if (ex) {
     const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
-    return `<div><div class="perf-label">Target</div><div class="perf-value">${reps} reps</div></div>`;
+    const target = suggestTarget(ex);
+    if (!target) return `<div><div class="perf-label">Target</div><div class="perf-value">${reps} reps</div></div>`;
+    const weight = target.weightKg != null ? `${fmtWeight(target.weightKg)} ${state.unit} × ` : '';
+    return `<div><div class="perf-label">Try · goal ${reps} reps</div><div class="perf-value suggestion-value">${weight}${target.reps} reps</div></div>`;
   }
   const best = comparison?.best;
   return `<div><div class="perf-label">Best set</div><div class="perf-value ${best ? 'pr-color' : ''}">${best ? `${fmtWeight(best.weight_kg)} ${state.unit} × ${best.reps ?? 1} reps` : '–'}</div></div>`;
@@ -2511,7 +2674,9 @@ function renderLog(comparison) {
         <div class="perf-card">
           <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
           ${renderTarget(comparison)}
+          ${renderSuggestionReason()}
         </div>` : ''}
+      ${renderWarmups()}
       ${renderSets()}
       <div class="input-card">
         <div class="input-row">
@@ -2956,6 +3121,10 @@ document.addEventListener('input', (event) => {
     }
   }
 
+  if (field === 'weightKg') {
+    const warmups = document.getElementById('warmups');
+    if (warmups) warmups.innerHTML = renderWarmupSteps();
+  }
   if (field === 'statsSearch' && state.activeTab === TAB.stats && !state.statsProgressExercise) {
     const container = document.getElementById('statsExerciseResults');
     if (container) container.innerHTML = renderStatsExerciseResults();
@@ -3064,6 +3233,8 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'start-day') { startWorkout(Number(target.dataset.day)); return; }
   if (action === 'workout-goto') { goToWorkoutExercise(Number(target.dataset.index)); render(); return; }
+  if (action === 'toggle-warmups') { toggleWarmups(); return; }
+  if (action === 'tick-warmup') { tickWarmup(Number(target.dataset.reps)); return; }
   if (action === 'finish-workout') { endWorkoutEarly(); return; }
   if (action === 'use-template') { applyPlanTemplate(target.dataset.template); return; }
   if (action === 'adjust-rest') { adjustRestTime(target.dataset.kind, Number(target.dataset.delta)); return; }
@@ -3131,12 +3302,20 @@ document.addEventListener('click', (event) => {
         const n = parseFloat(s);
         return s && s.trim() && !Number.isNaN(n) ? String(Math.round(n * factor * 10) / 10) : '';
       };
+      // An untouched suggestion becomes the suggestion in the new unit, not 181.9 lb.
+      const suggestion = () => {
+        const ex = shownWorkoutExercise();
+        const kg = ex && suggestTarget(ex)?.weightKg;
+        return kg != null ? String(kgToDisplay(kg)) : null;
+      };
+      const untouched = state.form.weightKg !== '' && state.form.weightKg === suggestion();
       state.form.weightKg = convert(state.form.weightKg);
       state.form.dropWeightKg = convert(state.form.dropWeightKg);
       state.form.bodyWeightKg = convert(state.form.bodyWeightKg);
       state.form.plateWeight = '';
       state.form.barWeight = BAR_OPTIONS[newUnit][0];
       state.unit = newUnit;
+      if (untouched) state.form.weightKg = suggestion() ?? state.form.weightKg;
       localStorage.setItem(UNIT_KEY, newUnit);
       render();
     }

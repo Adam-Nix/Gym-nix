@@ -899,7 +899,7 @@ group('Clear logging: the button and boxes match what a press does', () => {
     'getPersonalBestsByExercise', 'workoutSetsDone', 'workoutIndexFor', 'targetWorkoutExercise', 'setSummary', 'setsToday',
     'renderSets', 'renderTarget', 'saveLabel', 'showSetsInput'];
   const code = names.map((n) => src.match(new RegExp(`\\nfunction ${n}\\([\\s\\S]*?\\n}`))[0]).join('\n');
-  const load = (state) => new Function('state', `const LB_PER_KG = 2.2046226218;${code}\nreturn { ${names.join(', ')} };`)(state);
+  const load = (state) => new Function('state', `const LB_PER_KG = 2.2046226218, suggestTarget = () => null;${code}\nreturn { ${names.join(', ')} };`)(state);
   const bench = { name: 'Bench Press', sets: 4, repMin: 8, repMax: 12, logIds: ['a', 'b'] };
   const log = (id, extra) => ({ id, exercise_name: 'Bench Press', weight_kg: 80, reps: 8, set_count: 1, logged_at: new Date().toISOString(), ...extra });
   const base = (extra) => ({ unit: 'kg', logs: [], workout: null, editingLogId: null, form: { exerciseName: 'Bench Press', setCount: '1' }, ...extra });
@@ -1009,6 +1009,115 @@ group('Rest per exercise (real source)', () => {
     for (const bad of [undefined, null, -15, 615, 90.5, '90']) notOk('restSec' in read(bad));
     eq(Object.keys(t.readBackupExtras({}).restMemory).length, 0);
     eq(t.readBackupExtras({ restMemory: { benchpress: { all: 150 } } }).restMemory.benchpress.all, 150);
+  });
+});
+
+// Runs the real unit, date and suggestion code from the app against a made-up state.
+group('Suggested weight and warm-ups', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const section = (title) => src.slice(src.indexOf(`// ===== ${title} =====`)).split(/\n(?=\/\/ ===== )/)[0];
+  const make = new Function('state', 'catalog', `
+    ${src.match(/const LB_PER_KG = .*/)[0]}
+    ${src.match(/const BAR_OPTIONS = .*/)[0]}
+    ${section('UNITS')}
+    ${section('HELPERS')}
+    ${section('SUGGESTED WEIGHT AND WARM-UPS')}
+    return { suggestTarget, warmupSteps, kgToDisplay, displayToKg };`);
+  const catalog = [['Bench', 'Barbell'], ['Raise', 'Dumbbell'], ['Row', 'Machine'], ['Pull Up', 'Bodyweight']].map(([name, equipment]) => ({ name, equipment }));
+
+  // rows: [weight in the unit on screen, reps, set_count, extra], oldest first, all on one day.
+  const suggest = (rows, { unit = 'kg', name = 'Bench', sets = 3, repMin = 6, repMax = 8, workout = null, older = [] } = {}) => {
+    const state = { unit, logs: [], workout };
+    const api = make(state, catalog);
+    const add = (list, date) => list.forEach(([w, reps, n = 1, extra], i) => state.logs.unshift({
+      id: `${date}-${i}`, exercise_name: name, weight_kg: api.displayToKg(w), reps, set_count: n, logged_at: `${date}T12:0${i}:00`, ...extra,
+    }));
+    add(older, '2026-01-01');
+    add(rows, '2026-01-08');
+    const t = api.suggestTarget({ name, sets, repMin, repMax });
+    return t && { ...t, weight: api.kgToDisplay(t.weightKg) };
+  };
+  const is = (t, weight, reps) => eq([t.weight, t.reps], [weight, reps]);
+
+  test('no history: nothing', () => eq(suggest([]), null));
+  test('only sets without reps: nothing', () => eq(suggest([[80, null]]), null));
+  test('every set at the top: more weight, bottom of the range', () => {
+    const t = suggest([[80, 8, 3]]);
+    is(t, 82.5, 6); eq(t.reason, 'You hit 8 on every set last time, so try a little more weight.');
+  });
+  test('more sets than planned, one short: still goes up', () => ok(suggest([[80, 8, 3], [80, 6]]).reason.startsWith('You hit 8 on 3 sets')));
+  test('fewer sets than planned: same weight', () => {
+    const t = suggest([[80, 8, 2]]);
+    is(t, 80, 8); eq(t.reason, 'Last time: 2 sets of 8. Add weight once all 3 sets reach 8.');
+  });
+  test('in the range: same weight, one more rep', () => {
+    const t = suggest([[80, 7], [80, 6], [80, 6]]);
+    is(t, 80, 8); eq(t.reason, 'Last time: 7, 6, 6 reps. Add weight once all 3 sets reach 8.');
+  });
+  test('just under the range: same weight, aim for the bottom', () => is(suggest([[80, 5, 3]]), 80, 6));
+  test('well short on most sets: a little less', () => { is(suggest([[80, 4, 3]]), 75, 6); is(suggest([[200, 3, 3]]), 190, 6); });
+  test('well short on one set only: same weight', () => is(suggest([[80, 7], [80, 6], [80, 4]]), 80, 8));
+  test('fixed reps (5 to 5)', () => {
+    is(suggest([[100, 5, 3]], { repMin: 5, repMax: 5 }), 102.5, 5);
+    is(suggest([[100, 5, 2], [100, 4]], { repMin: 5, repMax: 5 }), 100, 5);
+  });
+  test('drop part is ignored', () => is(suggest([[80, 8, 3, { drop_weight_kg: 60, drop_reps: 3 }]]), 82.5, 6));
+  test('ramping up: judged on the top weight', () => {
+    const t = suggest([[60, 8], [70, 8], [80, 8]]);
+    is(t, 80, 8); ok(t.reason.startsWith('Last time at this weight: 1 set of 8.'));
+  });
+  test('heavy single before normal sets does not count', () => is(suggest([[100, 2], [80, 8, 3]]), 82.5, 6));
+  test('light warm-up does not hide a missed weight', () => is(suggest([[60, 8], [80, 3, 3]]), 75, 6));
+  test('only the last day counts', () => is(suggest([[80, 8, 3]], { older: [[90, 8, 3]] }), 82.5, 6));
+  test('sets of the running workout are left out', () => {
+    const workout = { exercises: [{ logIds: ['2026-01-08-0'] }] };
+    is(suggest([[85, 3]], { older: [[80, 8, 3]], workout }), 82.5, 6);
+    eq(suggest([[85, 3]], { workout }), null);
+  });
+  test('bodyweight: reps only', () => {
+    is(suggest([[null, 6, 3]], { name: 'Pull Up' }), null, 7);
+    const t = suggest([[0, 8, 3]], { name: 'Pull Up' });
+    is(t, null, 8); ok(t.reason.includes('add weight'));
+  });
+  test('never under the bar, never down to nothing', () => {
+    is(suggest([[20, 3, 3]]), 20, 6);
+    is(suggest([[21, 3, 3]]), 20, 6);
+    is(suggest([[2.5, 3, 3]], { name: 'Row' }), 2.5, 6);
+  });
+  test('kg dumbbells follow the rack in use', () => {
+    const up = (w) => suggest([[w, 8, 3]], { name: 'Raise' }).weight;
+    eq([5, 8, 12, 22.5, 24].map(up), [6, 9, 14, 25, 26]);
+  });
+  test('lb goes up and down in 5s', () => {
+    is(suggest([[185, 8, 3]], { unit: 'lb' }), 190, 6);
+    is(suggest([[185, 3, 3]], { unit: 'lb' }), 175, 6);
+    is(suggest([[185, 7, 3]], { unit: 'lb' }), 185, 8);
+  });
+  test('kg history shown in lb is tidied, and the other way round', () => {
+    is(suggest([[220.5, 8, 3]], { unit: 'lb' }), 225, 6);
+    is(suggest([[220.5, 6, 3]], { unit: 'lb' }), 220, 7);
+    is(suggest([[47.627, 6, 3]], { name: 'Row' }), 47.5, 7);
+  });
+
+  const steps = (weight, equipment = 'Barbell', unit = 'kg') => make({ unit, logs: [] }, catalog).warmupSteps(weight, equipment).map(s => `${s.weight}x${s.reps}`);
+  test('warm-up: heavy barbell starts with the empty bar', () => eq(steps(100), ['20x10', '40x8', '60x5', '80x3']));
+  test('warm-up: rounds to loadable weights', () => eq(steps(72.5), ['30x8', '42.5x5', '57.5x3']));
+  test('warm-up: light barbell has fewer, none under the bar', () => {
+    eq(steps(30), ['20x8', '22.5x4']); eq(steps(25), ['20x8']); eq(steps(20), []); eq(steps(15), []);
+  });
+  test('warm-up: lb', () => {
+    eq(steps(225, 'Barbell', 'lb'), ['45x10', '90x8', '135x5', '180x3']);
+    eq(steps(50, 'Dumbbell', 'lb'), ['25x8', '35x4']);
+  });
+  test('warm-up: dumbbells and empty or bad weights', () => {
+    eq(steps(24, 'Dumbbell'), ['12x8', '18x4']);
+    eq(steps(0), []); eq(steps(NaN), []); eq(steps(99999), []);
+  });
+  test('warm-up: always rising, below the working weight, no repeats', () => {
+    for (const unit of ['kg', 'lb']) for (const eqp of ['Barbell', 'Dumbbell', 'Machine']) for (let w = 0.5; w <= 400; w += 0.5) {
+      const list = make({ unit, logs: [] }, catalog).warmupSteps(w, eqp);
+      ok(list.length <= 4 && list.every((s, i) => s.weight < w && s.weight > (list[i - 1]?.weight ?? 0)), `${w} ${unit} ${eqp}`);
+    }
   });
 });
 
