@@ -1267,6 +1267,83 @@ group('Stats charts, body fat and muscle', () => {
   });
 });
 
+// Also run against the real source.
+group('Home screen widget', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const names = ['localDateKey', 'getWorkoutStreak', 'getStats', 'workoutSetsDone', 'workoutSetsLeft', 'planDayOf', 'rememberTrainedDay', 'endForgottenWorkout', 'nextPlanDay', 'upcomingPlanDay', 'widgetData', 'removeDayFromPlan', 'readBackupExtras'];
+  const code = names.map(n => src.match(new RegExp(`function ${n}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
+  const real = (state, stored = null) => new Function('state', 'localStorage', `
+    const WORKOUT_MAX_MS = 12 * 3600e3, WORKOUT_KEY = 'w';
+    const savePlanToDb = () => Promise.resolve(), saveWorkout = () => {}, render = () => {}, confirm = () => true;
+    const readRestMemory = () => ({}), isRestSeconds = () => false;
+    ${code}; return { ${names.join(', ')} };`)({ plan: [], logs: [], workout: null, ...state }, { getItem: () => stored });
+  const same = (a, b) => eq(JSON.stringify(a), JSON.stringify(b));
+  const plan = (...titles) => titles.map((title, i) => ({ dayNumber: i + 1, title, exercises: [{ name: 'X', sets: 3 }, { name: 'Y', sets: 2 }] }));
+  const ago = (days) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - days); return d; };
+  const log = (days, id = `l${days}`) => ({ id, exercise_name: 'X', set_count: 1, logged_at: ago(days).toISOString() });
+  // A workout on this day with these sets logged for its first exercise.
+  const run = (day, startedAt, logIds) => {
+    day.startedAt = startedAt;
+    return { dayNumber: day.dayNumber, title: day.title, startedAt, index: 0, exercises: day.exercises.map((ex, i) => ({ ...ex, logIds: i ? [] : logIds })) };
+  };
+
+  test('next day: first at the start, then the one after, wrapping round', () => {
+    const p = plan('Push', 'Pull', 'Legs');
+    const app = real({ plan: p });
+    eq(app.nextPlanDay(p).title, 'Push');
+    p[0].lastDone = 1; eq(app.nextPlanDay(p).title, 'Pull');
+    p[2].lastDone = 2; eq(app.nextPlanDay(p).title, 'Push');
+  });
+  test('no plan, or only empty days: nothing next', () => {
+    eq(real({}).widgetData().next, null);
+    eq(real({ plan: [{ dayNumber: 1, title: 'A', exercises: [] }] }).widgetData().next, null);
+  });
+  test('empty days are skipped, and one day repeats', () => {
+    const p = plan('A', 'B', 'C'); p[1].exercises = []; p[0].lastDone = 1;
+    eq(real({}).nextPlanDay(p).title, 'C');
+    const one = plan('A'); one[0].lastDone = 1; eq(real({}).nextPlanDay(one).title, 'A');
+  });
+  test('removing a day keeps the order right', () => {
+    const make = () => { const p = plan('Push', 'Pull', 'Legs'); p[0].lastDone = 1; p[1].lastDone = 2; return p; };
+    const after = (i) => { const state = { plan: make(), logs: [], workout: null }; const app = real(state); app.removeDayFromPlan.call(null, i); return app.nextPlanDay(state.plan).title; };
+    eq(after(0), 'Legs'); // before the last trained day
+    eq(after(1), 'Legs'); // the last trained day itself
+    eq(after(2), 'Push'); // the day that was next
+  });
+  test('a workout counts only with a logged set, even if renamed or renumbered', () => {
+    const p = plan('Push', 'Pull', 'Legs');
+    const w = run(p[1], 500, ['l0']);
+    real({ plan: p }).rememberTrainedDay(w); eq(p[1].lastDone, undefined);
+    p.shift(); p.forEach((d, i) => { d.dayNumber = i + 1; }); p[0].title = 'Back';
+    real({ plan: p, logs: [log(0)] }).rememberTrainedDay(w);
+    eq(p[0].lastDone, 500); eq(real({}).nextPlanDay(p).title, 'Legs');
+  });
+  test('a workout never finished still counts once it expires', () => {
+    const p = plan('Push', 'Pull');
+    const w = run(p[0], 500, ['l1']);
+    real({ plan: p, logs: [log(1)] }, JSON.stringify(w)).endForgottenWorkout();
+    eq(p[0].lastDone, 500);
+    real({ plan: p }, null).endForgottenWorkout();
+    real({ plan: p }, '{bad').endForgottenWorkout();
+  });
+  test('running workout: sets done, when it expires, and the day after it', () => {
+    const p = plan('Push', 'Pull'); const start = Date.now();
+    const d = real({ plan: p, logs: [log(0, 'a'), log(0, 'b')], workout: run(p[0], start, ['a', 'b', 'gone']) }).widgetData();
+    same(d.workout, { title: 'Push', done: 2, total: 5, until: start + 12 * 3600e3 });
+    same(d.next, { title: 'Pull', exercises: 2 });
+  });
+  test('week: the dates behind the number in the app', () => {
+    const app = real({ logs: [log(0), log(0, 'x'), log(2), log(6), log(7), log(30), { ...log(1), logged_at: 'bad' }] });
+    const d = app.widgetData();
+    same(d.days, [6, 2, 0].map(n => app.localDateKey(ago(n))));
+    eq(d.days.length, app.getStats().weekSessionDays);
+  });
+  test('last trained day survives a backup', () => {
+    const read = (lastDone) => real({}).readBackupExtras({ plan: [{ ...plan('A')[0], lastDone }] }).plan[0].lastDone;
+    eq(read(500), 500); eq(read('x'), undefined);
+  });
+});
+
 // ─── Summary ───────────────────────────────────────────────────────────────
 const total = passed + failed;
 console.log(`\n${'─'.repeat(50)}`);
