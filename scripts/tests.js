@@ -95,12 +95,14 @@ const catalog = buildCatalog();
 function findCatalogMatch(name) {
   const normalized = normalizeExerciseName(name);
   if (!normalized) return null;
-  const exact = catalog.find((item) => normalizeExerciseName(item.name) === normalized);
-  if (exact) return exact;
-  return catalog.find((item) => {
-    const n = normalizeExerciseName(item.name);
-    return n.includes(normalized) || normalized.includes(n);
-  }) || null;
+  const singular = (value) => normalizeExerciseName(value).replace(/s$/, '');
+  return catalog.find((item) => normalizeExerciseName(item.name) === normalized)
+    // "Squat" must find "Squats", not the first name containing it ("Box Squat").
+    || catalog.find((item) => singular(item.name) === singular(name))
+    // Shorthand such as "Bench". Never the reverse: a more specific name such as
+    // "Paused Bench Press" is a different lift from "Bench Press".
+    || catalog.find((item) => normalizeExerciseName(item.name).includes(normalized))
+    || null;
 }
 
 function getCatalogCategory(name) {
@@ -354,6 +356,8 @@ group('findCatalogMatch — exercise lookup', () => {
     const m = findCatalogMatch('Deadlift');
     ok(m !== null, 'should find a match for Deadlift');
   });
+  test('singular finds plural, not a longer name', () => eq(findCatalogMatch('Squat')?.name, 'Squats'));
+  test('more specific name is not swallowed', () => eq(findCatalogMatch('Paused Bench Press'), null));
   test('empty string returns null', () => eq(findCatalogMatch(''), null));
   test('whitespace only returns null', () => eq(findCatalogMatch('   '), null));
   test('completely unknown exercise returns null', () => eq(findCatalogMatch('Underwater Unicycle'), null));
@@ -871,6 +875,21 @@ group('Import size limit', () => {
   test('empty file: 0 rows passes size check', () => {
     ok(0 <= 10000);
   });
+});
+
+// These read the real source, so they can't drift from the app.
+group('Starter plans — every exercise exists in the catalog', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const literal = (name) => new Function(`return ${src.match(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`))[1]}`)();
+  const names = new Set(literal('MASTER_EXERCISES').map(([name]) => name));
+  for (const plan of literal('PLAN_TEMPLATES')) {
+    test(plan.name, () => {
+      for (const day of plan.days) for (const [name, sets, min, max] of day.exercises) {
+        ok(names.has(name), `Not in catalog: ${name}`);
+        ok(sets >= 1 && min >= 1 && max >= min, `Bad sets or reps: ${name}`);
+      }
+    });
+  }
 });
 
 // ─── Summary ───────────────────────────────────────────────────────────────

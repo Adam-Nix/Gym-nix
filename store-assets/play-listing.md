@@ -16,18 +16,21 @@ your data stays on your phone.
 LOG & TRACK
 • Log sets in seconds — weight, reps, sets and notes
 • Drop sets — track weight drops within a set
-• Rest timer that starts automatically after every set
+• Rest timer that starts after every set, with times you choose and an alert
+  when your screen is off
 • Automatic personal record detection based on estimated one-rep max, so a
   hard set of 10 counts just as much as a heavy single
 
 PLANNING
-• Build multi-day workout plans and training schedules
+• Ready-made plans: Push/Pull/Legs, Upper/Lower and Full Body, or build your own
+• Guided workouts — tap Start and go through your day set by set
 • Turn any past session into a plan day with one tap
 
 PROGRESS
 • Weight trend charts for every exercise
 • Estimated one-rep max (1RM) calculated from your logged sets
-• Weekly volume — total weight lifted per week
+• Workouts per week — a 12-week consistency chart
+• Works in kg or lb
 • Body weight tracking with its own chart
 • Training streak counter for consecutive workout days
 
@@ -48,7 +51,7 @@ on training.
 
 ## Privacy policy (Play Console → App content → Privacy policy)
 
-URL: http://adamnix.com/privacy
+URL: https://adamnix.com/privacy
 
 Data safety form: declare "No data collected" and "No data shared" — the app
 is fully offline with no analytics, accounts or network calls.
