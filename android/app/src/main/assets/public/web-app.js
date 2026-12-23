@@ -221,7 +221,7 @@ const PLAN_TEMPLATES = [
   },
 ];
 const APP_FEATURES = [
-  { section: 'Log & Track', items: ['One tap logs one set — see which sets are done and what to aim for', 'Drop sets and notes — there when you need them', 'Rest timer — starts by itself, with its own time for each exercise', 'Effort (RIR) — optionally note how many reps you had left', 'Personal records — automatic PR detection'] },
+  { section: 'Log & Track', items: ['One tap logs one set — see which sets are done and what to aim for', 'Drop sets and notes — there when you need them', 'Rest timer — starts by itself, with its own time for each exercise', 'Reps in reserve (RIR) — optionally note how many reps you had left', 'Personal records — automatic PR detection'] },
   { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'Suggested weights — see what to lift next and why, with warm-up sets', 'Supersets — link exercises and go back and forth', 'History to plan — save any past session as a plan day'] },
   { section: 'Progress', items: ['Exercise charts — weight and reps of your best set each day', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — with optional body fat and muscle', 'Streaks — consecutive training day counter'] },
   { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
