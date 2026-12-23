@@ -2381,3 +2381,81 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 
 .warmup-step.done .warmup-box { background: var(--green); border-color: var(--green); color: #000; }
 .warmup-note { padding: 0.6rem 1.1rem 0.75rem; border-top: 1px solid var(--sep); font-size: 0.75rem; color: var(--text2); }
+
+/* ===== SUPERSETS AND EFFORT (RIR) ===== */
+.superset-group {
+  border: 1px solid rgba(255, 159, 10, 0.45);
+  border-radius: var(--r-lg);
+}
+
+.superset-tag {
+  color: var(--orange);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+/* Day card: pull the outline out so names still line up with other rows. */
+.exercise-rows .superset-group { margin: 0.35rem -0.6rem; padding: 0.5rem 0.55rem 0; }
+.exercise-rows .superset-group .superset-tag + .ex-row { border-top: none; padding-top: 0.3rem; }
+.exercise-rows .superset-group + .ex-row { border-top: none; }
+
+/* Workout steps: one outline round the pills that belong together. */
+.workout-steps { align-items: center; }
+
+.workout-steps .superset-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.3rem;
+  padding: 0.2rem;
+  border-radius: 999px;
+}
+
+.workout-steps .superset-tag { padding: 0 0.15rem 0 0.5rem; }
+.superset-next { font-size: 0.85rem; font-weight: 600; color: var(--orange); margin-top: 0.15rem; }
+
+.superset-link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  color: var(--text2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.superset-link:active { opacity: 0.6; }
+.superset-link.active { color: var(--orange); }
+
+.rir-choices { flex: 1; display: flex; gap: 0.35rem; padding: 0.3rem 1rem 0.3rem 0.2rem; }
+
+.rir-btn {
+  flex: 1;
+  min-height: 40px;
+  border-radius: var(--r-md);
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.rir-btn.active { background: var(--blue-bg); color: var(--blue); }
+.rir-setting { padding: 0.6rem 0; }
+.rir-help { font-size: 0.78rem; color: var(--text2); margin-top: 0.15rem; }
+
+.rir-toggle {
+  flex-shrink: 0;
+  min-width: 3.5rem;
+  min-height: 40px;
+  border-radius: 999px;
+  background: var(--surface2);
+  color: var(--text2);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.rir-toggle.active { background: var(--blue-bg); color: var(--blue); }
+
+/* Keep the remove-day button on screen on narrow phones. */
+.day-title-input { min-width: 0; }

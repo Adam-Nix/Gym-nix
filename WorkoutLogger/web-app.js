@@ -184,6 +184,7 @@ const REST_KEY = 'just-lift-rest-v1';
 const REST_MEMORY_KEY = 'just-lift-rest-memory-v1';
 const ALERTS_ASKED_KEY = 'just-lift-alerts-asked-v1';
 const WORKOUT_KEY = 'just-lift-active-workout-v1';
+const RIR_KEY = 'just-lift-track-rir-v1';
 const REST_DEFAULTS = { big: 180, small: 90 };
 const REST_MAX = 600;
 const REST_STEP = 15;
@@ -256,6 +257,7 @@ const state = {
     moreOpen: false,
     dropWeightKg: '',
     dropReps: '',
+    rir: null,
     customName: '',
     customBodyPart: 'Chest',
     customCategory: 'Big',
@@ -295,6 +297,7 @@ const state = {
   toastMessage: null,
   toastTimerId: null,
   unit: localStorage.getItem(UNIT_KEY) === 'lb' ? 'lb' : 'kg',
+  trackRir: localStorage.getItem(RIR_KEY) === '1',
 };
 
 // ===== CATALOG =====
@@ -406,6 +409,7 @@ async function getPlanFromDb() {
 }
 
 async function savePlanToDb(days) {
+  normalizeSupersets(days);
   if (!state.storageReady) {
     localStorage.setItem('workout-logger-plan-v1', JSON.stringify(days));
     return;
@@ -779,6 +783,7 @@ function resetLogForm(keepExercise = true) {
     moreOpen: false,
     dropWeightKg: '',
     dropReps: '',
+    rir: null,
   };
 }
 
@@ -825,7 +830,7 @@ function addWorkoutLog() {
   if (state.editingLogId) {
     state.logs = state.logs.map(l => {
       if (l.id !== state.editingLogId) return l;
-      return { ...l, exercise_name: exerciseName, weight_kg: weightKgVal, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: dropWeightKgVal, drop_reps: parsedDropReps };
+      return { ...l, exercise_name: exerciseName, weight_kg: weightKgVal, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: dropWeightKgVal, drop_reps: parsedDropReps, rir: state.form.rir };
     });
     saveLogs().catch(err => console.error('Failed to save edit', err));
     leaveEdit();
@@ -846,6 +851,7 @@ function addWorkoutLog() {
     note: state.form.note.trim() || null,
     drop_weight_kg: dropWeightKgVal,
     drop_reps: parsedDropReps,
+    rir: state.form.rir,
     logged_at: new Date().toISOString(),
     pr: isPR,
   });
@@ -853,11 +859,13 @@ function addWorkoutLog() {
   // Stay here with the same numbers filled in, ready for the next set.
   resetLogForm(false);
   loadLastUsed(exerciseName);
+  let restNow = true;
   if (state.workout) {
-    recordWorkoutSet(exerciseName, logId);
+    restNow = restStartsAfter(recordWorkoutSet(exerciseName, logId));
     if (!nextWorkoutIndex()) { finishWorkout(); return; }
   }
-  startRestTimer(rest);
+  if (restNow) startRestTimer(rest);
+  else stopRestTimer(); // the rest before this round may still be counting
   render();
 }
 
@@ -940,24 +948,188 @@ function targetWorkoutExercise() {
 
 // Credit a set to the workout, then load whatever comes next. A set of an exercise
 // that isn't in the plan is still logged, but the workout stays where it was.
+// Returns the plan position the set counted for, or -1.
 function recordWorkoutSet(exerciseName, logId) {
   const at = workoutIndexFor(exerciseName);
-  if (at < 0) return;
+  if (at < 0) return -1;
   state.workout.exercises[at].logIds.push(logId);
   state.workout.index = at;
   const next = nextWorkoutIndex();
   goToWorkoutExercise(next ? next.index : state.workout.index);
+  return at;
 }
 
 // The current exercise until its sets are done, then the next unfinished one,
 // wrapping round to any that were skipped. Null when everything is done.
+// A superset counts as one stop: its exercises take turns until all are done.
 function nextWorkoutIndex() {
   const { exercises, index } = state.workout;
+  const done = exercises.map(workoutSetsDone);
   for (let i = 0; i < exercises.length; i++) {
-    const at = (index + i) % exercises.length;
-    if (workoutSetsDone(exercises[at]) < exercises[at].sets) return { index: at };
+    const at = supersetTurn(exercises, done, (index + i) % exercises.length);
+    if (at >= 0) return { index: at };
   }
   return null;
+}
+
+// ===== SUPERSETS =====
+// `superset: true` on a plan exercise means "back to back with the next one", so
+// a run of them plus the exercise after it is one group.
+
+function supersetRange(exercises, index) {
+  const linked = (i) => exercises[i]?.superset === true && i < exercises.length - 1;
+  let start = index;
+  let end = index;
+  while (linked(start - 1)) start--;
+  while (linked(end)) end++;
+  return { start, end };
+}
+
+// Whose turn it is in the group around `index`: the unfinished exercise with the
+// fewest sets done, earliest first. -1 when the whole group is done. A normal
+// exercise is a group of one.
+function supersetTurn(exercises, done, index) {
+  const { start, end } = supersetRange(exercises, index);
+  let turn = -1;
+  for (let i = start; i <= end; i++) {
+    if (done[i] < exercises[i].sets && (turn < 0 || done[i] < done[turn])) turn = i;
+  }
+  return turn;
+}
+
+// After a set of `index` (already counted in `done`): the exercise that still owes
+// a set in the same round, or -1 when the round is over and it is time to rest.
+function supersetPartner(exercises, done, index) {
+  const turn = supersetTurn(exercises, done, index);
+  return turn >= 0 && turn !== index && done[turn] < done[index] ? turn : -1;
+}
+
+function restStartsAfter(index) {
+  if (index < 0) return true;
+  const { exercises } = state.workout;
+  return supersetPartner(exercises, exercises.map(workoutSetsDone), index) < 0;
+}
+
+// Whether a rest starts after the set about to be logged: not in the middle of a
+// superset round, and not after the last set of the workout.
+function restFollowsNextSet() {
+  const at = state.workout ? workoutIndexFor(state.form.exerciseName) : -1;
+  if (at < 0) return true;
+  const { exercises } = state.workout;
+  const done = exercises.map(workoutSetsDone);
+  done[at] += 1;
+  return supersetPartner(exercises, done, at) < 0 && exercises.some((ex, i) => done[i] < ex.sets);
+}
+
+// The last exercise of a day has nothing after it to link to.
+function normalizeSupersets(days) {
+  for (const { exercises } of days) {
+    if (exercises.length > 0) delete exercises[exercises.length - 1].superset;
+  }
+}
+
+function toggleSuperset(dayIndex, exIndex) {
+  const ex = state.plan[dayIndex]?.exercises[exIndex];
+  if (!ex) return;
+  if (ex.superset) delete ex.superset;
+  else ex.superset = true;
+  render();
+}
+
+// Wrap each superset in a labelled outline. Used around the items of any list
+// that is drawn in plan order.
+function supersetOpen(exercises, index) {
+  const { start, end } = supersetRange(exercises, index);
+  return end > start && index === start ? '<div class="superset-group"><div class="superset-tag">Superset</div>' : '';
+}
+
+function supersetClose(exercises, index) {
+  const { start, end } = supersetRange(exercises, index);
+  return end > start && index === end ? '</div>' : '';
+}
+
+function renderSupersetLink(day, dayIndex, exIndex) {
+  const next = day.exercises[exIndex + 1];
+  if (!next) return '';
+  const { name, superset } = day.exercises[exIndex];
+  return `
+          <button class="superset-link${superset ? ' active' : ''}" data-action="toggle-superset" data-day-index="${dayIndex}" data-ex-index="${exIndex}"
+                  aria-pressed="${!!superset}" aria-label="Superset ${escapeHtml(name)} with ${escapeHtml(next.name)}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            ${superset ? 'Superset. Tap to unlink' : 'Superset with next'}
+          </button>`;
+}
+
+// What to do after the set on screen, for exercises in a superset only.
+function renderSupersetNext() {
+  const { exercises, index } = state.workout;
+  const { start, end } = supersetRange(exercises, index);
+  if (start === end || state.form.exerciseName !== exercises[index].name) return '';
+  const done = exercises.map(workoutSetsDone);
+  done[index] += 1;
+  const partner = supersetPartner(exercises, done, index);
+  const turn = supersetTurn(exercises, done, index);
+  if (turn < 0) return '';
+  const text = partner >= 0 ? `Then ${exercises[partner].name}, no rest`
+    : turn === index ? 'Then rest' : `Then rest, and back to ${exercises[turn].name}`;
+  return `<div class="superset-next">${escapeHtml(text)}</div>`;
+}
+
+// ===== EFFORT (RIR) =====
+// Reps in reserve: how many more reps the user could have done. Optional, and
+// never used in any calculation. 4 means "4 or more".
+
+function fmtRir(rir) {
+  return `${rir === 4 ? '4+' : rir} RIR`;
+}
+
+function readRir(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 10 ? value : null;
+}
+
+function toggleTrackRir() {
+  state.trackRir = !state.trackRir;
+  localStorage.setItem(RIR_KEY, state.trackRir ? '1' : '0');
+  // Never save a value from a row that is no longer on screen.
+  if (!state.trackRir && !state.editingLogId) state.form.rir = null;
+  render();
+}
+
+function setRir(value) {
+  state.form.rir = value === Math.min(4, state.form.rir ?? -1) ? null : value;
+  render();
+}
+
+function renderRirRow() {
+  const edited = state.editingLogId && state.logs.find(l => l.id === state.editingLogId);
+  if (!state.trackRir && edited?.rir == null) return '';
+  const { rir } = state.form;
+  return `
+        <div class="input-row rir-row">
+          <span class="input-row-label">Reps left</span>
+          <div class="rir-choices" role="group" aria-label="Reps in reserve: how many more you could have done">
+            ${[0, 1, 2, 3, 4].map(n => {
+              const on = rir != null && Math.min(4, rir) === n;
+              return `<button class="rir-btn${on ? ' active' : ''}" data-action="set-rir" data-rir="${n}" aria-pressed="${on}">${n === 4 ? '4+' : n}</button>`;
+            }).join('')}
+          </div>
+        </div>`;
+}
+
+function renderRirSetting() {
+  return `
+      <div class="stats-section-block">
+        <div class="stats-section-label">Effort</div>
+        <div class="day-card rest-settings">
+          <div class="rest-setting rir-setting">
+            <div>
+              <div class="rest-setting-label">Track effort (RIR)</div>
+              <div class="rir-help">How many more reps you could have done. 0 means none left.</div>
+            </div>
+            <button class="rir-toggle${state.trackRir ? ' active' : ''}" data-action="toggle-rir" aria-pressed="${state.trackRir}" aria-label="Track effort (RIR)">${state.trackRir ? 'On' : 'Off'}</button>
+          </div>
+        </div>
+      </div>`;
 }
 
 function finishWorkout() {
@@ -989,13 +1161,14 @@ function renderWorkoutCard() {
           <div class="workout-kicker">${escapeHtml(w.title)} · exercise ${w.index + 1} of ${w.exercises.length}</div>
           <div class="workout-now">${escapeHtml(ex.name)}</div>
           <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`}</div>
+          ${renderSupersetNext()}
         </div>
         <button class="workout-finish-btn" data-action="finish-workout">Finish</button>
       </div>
       <div class="workout-steps">
         ${w.exercises.map((e, i) => {
           const n = workoutSetsDone(e);
-          return `<button class="workout-step${i === w.index ? ' current' : ''}${n >= e.sets ? ' done' : ''}" data-action="workout-goto" data-index="${i}">${escapeHtml(e.name)} <b>${n >= e.sets ? '✓' : `${n}/${e.sets}`}</b></button>`;
+          return `${supersetOpen(w.exercises, i)}<button class="workout-step${i === w.index ? ' current' : ''}${n >= e.sets ? ' done' : ''}" data-action="workout-goto" data-index="${i}">${escapeHtml(e.name)} <b>${n >= e.sets ? '✓' : `${n}/${e.sets}`}</b></button>${supersetClose(w.exercises, i)}`;
         }).join('')}
         ${state.form.exerciseName === ex.name ? '<button class="workout-step" data-action="open-picker">+ Other</button>' : ''}
       </div>
@@ -1184,6 +1357,7 @@ function startEditLog(id) {
   state.form.moreOpen = entry.drop_weight_kg != null || entry.drop_reps != null || !!entry.note;
   state.form.dropWeightKg = entry.drop_weight_kg != null ? String(kgToDisplay(entry.drop_weight_kg)) : '';
   state.form.dropReps = entry.drop_reps != null ? String(entry.drop_reps) : '';
+  state.form.rir = entry.rir ?? null;
   state.activeTab = TAB.log;
   render();
 }
@@ -1249,6 +1423,7 @@ function quickLogEntry(id) {
   state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
+  state.form.rir = state.trackRir ? entry.rir ?? null : null;
   state.activeTab = TAB.log;
   render();
 }
@@ -1415,6 +1590,7 @@ function exportLogsAsText() {
     if (log.drop_weight_kg != null || log.drop_reps != null) {
       extras.push(`drop ${log.drop_weight_kg ?? '–'}kg × ${log.drop_reps ?? '–'}`);
     }
+    if (log.rir != null) extras.push(fmtRir(log.rir));
     if (log.note) extras.push(log.note);
     if (extras.length) line += `   # ${extras.join(' · ')}`;
     lines.push(line);
@@ -1444,6 +1620,7 @@ function readBackupExtras(parsed) {
       exercises: day.exercises.filter(ex => isName(ex?.name)).slice(0, 100).map(ex => ({
         name: ex.name, sets: int(ex.sets, 3, 20), repMin: int(ex.repMin, 8, 999), repMax: int(ex.repMax, 12, 999), category: cat(ex.category),
         ...(isRestSeconds(ex.restSec) ? { restSec: ex.restSec } : {}),
+        ...(ex.superset === true ? { superset: true } : {}),
       })),
     }));
   return { plan, customExercises, restMemory: readRestMemory(parsed.restMemory) };
@@ -1518,6 +1695,7 @@ function importLogsFromJson() {
           note: typeof row.note === 'string' ? row.note.slice(0, 500) : null,
           drop_weight_kg: Number.isFinite(row.drop_weight_kg) && row.drop_weight_kg >= 0 && row.drop_weight_kg <= 1000 ? row.drop_weight_kg : null,
           drop_reps: Number.isInteger(row.drop_reps) && row.drop_reps >= 1 && row.drop_reps <= 999 ? row.drop_reps : null,
+          rir: readRir(row.rir),
           logged_at: row.logged_at,
           pr: row.pr === true,
         }));
@@ -1669,7 +1847,10 @@ function addExerciseToPlanDay(dayIndex, exerciseName) {
 }
 
 function removeExerciseFromDay(dayIndex, exIndex) {
-  state.plan[dayIndex].exercises.splice(exIndex, 1);
+  const { exercises } = state.plan[dayIndex];
+  const [removed] = exercises.splice(exIndex, 1);
+  // The end of a superset is gone: don't link the one before to a new neighbour.
+  if (!removed?.superset && exercises[exIndex - 1]) delete exercises[exIndex - 1].superset;
   render();
 }
 
@@ -1813,7 +1994,7 @@ function changeLogRest(delta, scope) {
 
 function renderRestRow() {
   const name = state.form.exerciseName;
-  if (!name || state.editingLogId) return ''; // editing an old set starts no timer
+  if (!name || state.editingLogId || !restFollowsNextSet()) return ''; // editing an old set starts no timer
   const { setNumber, scope } = currentRestEdit();
   const seconds = restFor(name, setNumber);
   const showScope = setNumber !== null && (state.restEdit !== null || scope === 'set');
@@ -2428,15 +2609,15 @@ function renderDayCard(day) {
         </div>
       </div>
       <div class="exercise-rows">
-        ${day.exercises.map(ex => {
+        ${day.exercises.map((ex, i) => {
           const cat = ex.category ?? getCatalogCategory(ex.name);
-          return `<div class="ex-row">
+          return `${supersetOpen(day.exercises, i)}<div class="ex-row">
             <div>
               <div class="ex-name">${escapeHtml(ex.name)}</div>
               <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps${hasOwnRest(ex) ? ` · ${ownRestText(ex)}` : ''}</div>
             </div>
             <span class="ex-tag ${cat === 'Big' ? 'big' : 'small'}">${cat}</span>
-          </div>`;
+          </div>${supersetClose(day.exercises, i)}`;
         }).join('')}
       </div>
       ${renderRestGuide(day)}
@@ -2487,7 +2668,7 @@ function renderDayCardEdit(day, dayIndex) {
                       data-day-index="${dayIndex}" data-ex-index="${exIndex}">✕</button>
             </div>
             ${renderPlanRest(ex, dayIndex, exIndex)}
-          </div>
+          </div>${renderSupersetLink(day, dayIndex, exIndex)}
         `).join('')}
       </div>
       <button class="add-ex-btn" data-action="open-plan-picker" data-day-index="${dayIndex}">+ Add Exercise</button>
@@ -2689,6 +2870,7 @@ function renderLog(comparison) {
         </div>
         <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" aria-label="Reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
         ${showSetsInput() ? `<div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" aria-label="Sets" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>` : ''}
+        ${renderRirRow()}
         ${renderRestRow()}
         ${renderMore()}
       </div>
@@ -2781,7 +2963,7 @@ function renderHistory(stats) {
                       return `
                       <div class="hist-set-row">
                         <div class="hist-set-left">
-                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps${entry.set_count > 1 ? ` × ${entry.set_count} sets` : ''}${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}</span>
+                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps${entry.set_count > 1 ? ` × ${entry.set_count} sets` : ''}${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}${entry.rir != null ? ` · ${fmtRir(entry.rir)}` : ''}</span>
                           ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
                         </div>
                         <div class="hist-right">
@@ -2940,6 +3122,7 @@ function renderStats() {
           ${renderAlertSetting()}
         </div>
       </div>
+      ${renderRirSetting()}
 
       <div class="stats-section-block">
         <div class="stats-section-label">Workouts per Week</div>
@@ -3068,6 +3251,10 @@ function render() {
   const strip = app.querySelector('.set-strip');
   const box = strip && (strip.querySelector('.now') || strip.lastElementChild);
   if (box) strip.scrollLeft = box.offsetLeft + box.offsetWidth - strip.clientWidth;
+  // Same for the exercise in the workout slider.
+  const steps = app.querySelector('.workout-steps');
+  const step = steps?.querySelector('.current');
+  if (step) steps.scrollLeft += step.getBoundingClientRect().left - steps.getBoundingClientRect().left - 24;
   updateBottomNav();
   updateTimerBar();
 }
@@ -3249,6 +3436,9 @@ document.addEventListener('click', (event) => {
   if (action === 'add-day') { addDayToPlan(); return; }
   if (action === 'remove-day') { removeDayFromPlan(Number(target.dataset.dayIndex)); return; }
   if (action === 'remove-plan-ex') { removeExerciseFromDay(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
+  if (action === 'toggle-superset') { toggleSuperset(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
+  if (action === 'set-rir') { setRir(Number(target.dataset.rir)); return; }
+  if (action === 'toggle-rir') { toggleTrackRir(); return; }
   if (action === 'toggle-more') { state.form.moreOpen = !state.form.moreOpen; render(); return; }
   if (action === 'save-log') { addWorkoutLog(); return; }
   if (action === 'cancel-edit') { cancelEditLog(); return; }
