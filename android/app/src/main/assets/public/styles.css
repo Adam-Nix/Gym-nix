@@ -2329,7 +2329,7 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 
 /* ===== SUGGESTED WEIGHT AND WARM-UPS ===== */
 .suggestion-value { color: var(--green); }
-.suggestion-reason { grid-column: 1 / -1; font-size: 0.8rem; color: var(--text2); line-height: 1.35; }
+.suggestion-reason { color: var(--text2); }
 
 #warmups:empty { display: none; }
 
@@ -2339,7 +2339,6 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
   overflow: hidden;
 }
 
-.warmup-toggle,
 .warmup-step {
   width: 100%;
   min-height: 44px;
@@ -2352,10 +2351,8 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
   text-align: left;
 }
 
-.warmup-toggle { font-weight: 600; }
-.warmup-toggle[aria-expanded="true"] .picker-chevron { transform: rotate(180deg); }
-.warmup-count { margin-left: auto; font-size: 0.78rem; font-weight: 400; color: var(--text2); }
-.warmup-step { border-top: 1px solid var(--sep); font-variant-numeric: tabular-nums; }
+.warmup-count { font-weight: 400; color: var(--text2); }
+.warmup-step { border-bottom: 1px solid var(--sep); font-variant-numeric: tabular-nums; }
 .warmup-step.done { color: var(--text2); }
 
 .warmup-box {
@@ -2371,7 +2368,7 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 }
 
 .warmup-step.done .warmup-box { background: var(--green); border-color: var(--green); color: #000; }
-.warmup-note { padding: 0.6rem 1.1rem 0.75rem; border-top: 1px solid var(--sep); font-size: 0.75rem; color: var(--text2); }
+.warmup-note { padding: 0.6rem 1.1rem 0.75rem; font-size: 0.75rem; color: var(--text2); }
 
 /* ===== SUPERSETS AND EFFORT (RIR) ===== */
 .superset-group {
@@ -2477,3 +2474,15 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 .body-legend-name { flex: 1; }
 .body-legend-change { color: var(--text2); }
 .body-legend-row b { min-width: 4.5rem; text-align: right; }
+
+/* ===== SIMPLER WORKOUT SCREEN ===== */
+/* One line of facts, then links. What a link opens goes full width below them. */
+.log-goal { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.25rem; padding: 0.15rem 0.35rem 0; }
+.goal-line { flex-basis: 100%; display: flex; flex-wrap: wrap; column-gap: 1.25rem; font-size: 0.92rem; color: var(--text2); }
+.goal-line b { color: var(--text); }
+.log-link { min-height: 40px; font-size: 0.85rem; font-weight: 600; color: var(--blue); }
+.log-link:active { opacity: 0.6; }
+.log-link[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 3px; }
+#warmups { display: contents; }
+.suggestion, .log-goal .warmup-card { order: 1; flex-basis: 100%; }
+.suggestion { font-size: 0.85rem; line-height: 1.4; padding-bottom: 0.4rem; }

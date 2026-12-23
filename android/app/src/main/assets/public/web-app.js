@@ -275,6 +275,7 @@ const state = {
   errorTimerId: null,
   undoEntry: null,
   undoTimerId: null,
+  whyOpen: false,
   restTimer: { active: false, remaining: 0, total: 0 },
   _timerInterval: null,
   rest: loadRestTimes(),
@@ -944,6 +945,7 @@ function isActiveWorkoutDay(day) {
 function goToWorkoutExercise(index) {
   const ex = state.workout.exercises[index];
   if (!ex) return;
+  if (ex.name !== state.form.exerciseName) state.whyOpen = false;
   state.workout.index = index;
   resetLogForm(false);
   state.form.exerciseName = ex.name;
@@ -1095,9 +1097,8 @@ function renderSupersetNext() {
   const partner = supersetPartner(exercises, done, index);
   const turn = supersetTurn(exercises, done, index);
   if (turn < 0) return '';
-  const text = partner >= 0 ? `Then ${exercises[partner].name}, no rest`
-    : turn === index ? 'Then rest' : `Then rest, and back to ${exercises[turn].name}`;
-  return `<div class="superset-next">${escapeHtml(text)}</div>`;
+  // The slider below shows which exercise is next.
+  return `<div class="superset-next">${partner >= 0 ? 'Superset, no rest yet' : 'Superset, rest after this set'}</div>`;
 }
 
 // ===== EFFORT (RIR) =====
@@ -1183,9 +1184,9 @@ function renderWorkoutCard() {
     <div class="workout-card">
       <div class="workout-head">
         <div>
-          <div class="workout-kicker">${escapeHtml(w.title)} · exercise ${w.index + 1} of ${w.exercises.length}</div>
+          <div class="workout-kicker">${escapeHtml(w.title)} · ${w.index + 1} of ${w.exercises.length}</div>
           <div class="workout-now">${escapeHtml(ex.name)}</div>
-          <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`}</div>
+          ${done >= ex.sets ? `<div class="workout-target">All ${ex.sets} sets done</div>` : ''}
           ${renderSupersetNext()}
         </div>
         <button class="workout-finish-btn" data-action="finish-workout">Finish</button>
@@ -1281,11 +1282,16 @@ function shownWorkoutExercise() {
   return ex && ex.name === state.form.exerciseName ? ex : null;
 }
 
-// Why this weight. Only before the first set, to keep the screen short after that.
-function renderSuggestionReason() {
+// The suggested weight and why, one tap away. The first set is already filled in from it.
+function renderSuggestion() {
   const ex = shownWorkoutExercise();
-  const target = ex && workoutSetsDone(ex) === 0 ? suggestTarget(ex) : null;
-  return target ? `<div class="suggestion-reason">${escapeHtml(target.reason)}</div>` : '';
+  const target = ex && suggestTarget(ex);
+  if (!target) return '';
+  const weight = target.weightKg != null ? `${fmtWeight(target.weightKg)} ${state.unit}` : '';
+  const label = workoutSetsDone(ex) > 0 ? 'Suggestion' : `Why ${weight || `${target.reps} reps`}?`;
+  return `
+        <button class="log-link" data-action="toggle-why" aria-expanded="${state.whyOpen}">${label}</button>
+        ${state.whyOpen ? `<div class="suggestion"><b class="suggestion-value">${weight ? `${weight} × ` : ''}${target.reps} reps</b> <span class="suggestion-reason">${escapeHtml(target.reason)}</span></div>` : ''}`;
 }
 
 // Warm-up sets for a working weight in the unit on screen, lightest first.
@@ -1320,19 +1326,15 @@ function renderWarmupSteps() {
   const ticked = ex.warmupsDone || [];
   const done = steps.filter(s => ticked.includes(s.reps)).length;
   return `
-    <div class="warmup-card">
-      <button class="warmup-toggle" data-action="toggle-warmups" aria-expanded="${!!ex.warmupsOpen}">
-        <span>Warm-up</span>
-        <span class="warmup-count">${done > 0 ? `${done} of ${steps.length} done` : `${steps.length} light set${steps.length === 1 ? '' : 's'}`}</span>
-        <svg class="picker-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
+      <button class="log-link warmup-toggle" data-action="toggle-warmups" aria-expanded="${!!ex.warmupsOpen}">Warm-up${done > 0 ? ` <span class="warmup-count">${done} of ${steps.length} done</span>` : ''}</button>
       ${ex.warmupsOpen ? `
+    <div class="warmup-card">
       ${steps.map(s => {
         const on = ticked.includes(s.reps);
         return `<button class="warmup-step${on ? ' done' : ''}" role="checkbox" aria-checked="${on}" data-action="tick-warmup" data-reps="${s.reps}"><span class="warmup-box" aria-hidden="true">${on ? '✓' : ''}</span>${s.weight} ${state.unit} × ${s.reps} reps</button>`;
       }).join('')}
-      <div class="warmup-note">Based on the weight below. Not saved to your history.</div>` : ''}
-    </div>`;
+      <div class="warmup-note">Based on the weight below. Not saved to your history.</div>
+    </div>` : ''}`;
 }
 
 function toggleWarmups() {
@@ -2906,28 +2908,33 @@ function renderSets() {
   for (let n = done + 1; ex && n <= ex.sets; n++) {
     boxes.push(`<div class="set-box${n === done + 1 ? ' now' : ''}"><span class="set-box-label">Set ${n}</span><span class="set-box-value">${n === done + 1 ? 'Now' : '–'}</span></div>`);
   }
-  const hint = ex
-    ? (logs.length ? 'Tap a logged set to change it.' : 'Each press of the button logs one set.')
-    : 'Logged today. Tap a set to change it.';
+  // In a workout, explain the boxes only until a first workout has been done.
+  const firstTime = ex && state.logs.every(l => state.workout.exercises.some(e => e.logIds.includes(l.id)));
+  const hint = !ex ? 'Logged today. Tap a set to change it.'
+    : !firstTime ? '' : logs.length ? 'Tap a logged set to change it.' : 'Each press of the button logs one set.';
   return `
     <div>
-      <div class="set-hint">${hint}</div>
+      ${hint ? `<div class="set-hint">${hint}</div>` : ''}
       <div class="set-strip">${boxes.join('')}</div>
     </div>`;
 }
 
 // What to aim for: the planned reps in a workout, otherwise the best set so far.
-function renderTarget(comparison) {
-  const ex = targetWorkoutExercise();
-  if (ex) {
-    const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
-    const target = suggestTarget(ex);
-    if (!target) return `<div><div class="perf-label">Target</div><div class="perf-value">${reps} reps</div></div>`;
-    const weight = target.weightKg != null ? `${fmtWeight(target.weightKg)} ${state.unit} × ` : '';
-    return `<div><div class="perf-label">Try · goal ${reps} reps</div><div class="perf-value suggestion-value">${weight}${target.reps} reps</div></div>`;
-  }
+function renderBestSet(comparison) {
   const best = comparison?.best;
   return `<div><div class="perf-label">Best set</div><div class="perf-value ${best ? 'pr-color' : ''}">${best ? `${fmtWeight(best.weight_kg)} ${state.unit} × ${best.reps ?? 1} reps` : '–'}</div></div>`;
+}
+
+// One line in a workout: last time, the goal, and links that open the details.
+function renderGoal(lastStr) {
+  const ex = targetWorkoutExercise();
+  const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
+  return `
+      <div class="log-goal">
+        <div class="goal-line">${lastStr ? `<span>Last: <b>${escapeHtml(lastStr.replace(/ reps$/, ''))}</b></span>` : ''}<span>Goal: <b>${reps} reps</b></span></div>
+        ${renderSuggestion()}
+        ${renderWarmups()}
+      </div>`;
 }
 
 // The button says exactly what a press will do.
@@ -2954,12 +2961,14 @@ function showSetsInput() {
 // Drop set and notes, closed unless wanted.
 function renderMore() {
   const { moreOpen, dropWeightKg, dropReps, note } = state.form;
+  const restRow = renderRestRow();
+  const rest = restRow && `Rest ${fmtRest(restFor(state.form.exerciseName, currentRestEdit().setNumber))}`;
   const filled = !moreOpen && [dropWeightKg, dropReps, note].some(v => v.trim());
   return `
         <button class="more-toggle" data-action="toggle-more" aria-expanded="${moreOpen}">
-          <span>Drop set or note${filled ? ' (added)' : ''}</span><span aria-hidden="true">${moreOpen ? '−' : '+'}</span>
+          <span>${rest ? `${rest}, drop set, note` : 'Drop set or note'}${filled ? ' (added)' : ''}</span><span aria-hidden="true">${moreOpen ? '−' : '+'}</span>
         </button>
-        ${moreOpen ? `
+        ${moreOpen ? `${restRow}
         <div class="more-hint">Drop set: lower the weight and keep going without resting. Logged as part of this set.</div>
         <div class="input-row"><span class="input-row-label">Lower weight</span><input class="input-field" data-field="dropWeightKg" aria-label="Drop set weight in ${state.unit}" value="${escapeHtml(dropWeightKg)}" inputmode="decimal" placeholder="${state.unit}, e.g. ${state.unit === 'lb' ? '165' : '75'}" /></div>
         <div class="input-row"><span class="input-row-label">Reps at that weight</span><input class="input-field" data-field="dropReps" aria-label="Drop set reps" value="${escapeHtml(dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>
@@ -2991,13 +3000,11 @@ function renderLog(comparison) {
           <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}" data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
         `).join('')}
       </div>`}
-      ${comparison || targetWorkoutExercise() ? `
+      ${targetWorkoutExercise() ? renderGoal(comparison ? lastStr : '') : comparison ? `
         <div class="perf-card">
           <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
-          ${renderTarget(comparison)}
-          ${renderSuggestionReason()}
+          ${renderBestSet(comparison)}
         </div>` : ''}
-      ${renderWarmups()}
       ${renderSets()}
       <div class="input-card">
         <div class="input-row">
@@ -3011,7 +3018,6 @@ function renderLog(comparison) {
         <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" aria-label="Reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
         ${showSetsInput() ? `<div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" aria-label="Sets" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>` : ''}
         ${renderRirRow()}
-        ${renderRestRow()}
         ${renderMore()}
       </div>
       <button class="save-btn" data-action="save-log">${saveLabel()}</button>
@@ -3592,6 +3598,7 @@ document.addEventListener('click', (event) => {
   }
   if (action === 'start-day') { startWorkout(Number(target.dataset.day)); return; }
   if (action === 'workout-goto') { goToWorkoutExercise(Number(target.dataset.index)); render(); return; }
+  if (action === 'toggle-why') { state.whyOpen = !state.whyOpen; render(); return; }
   if (action === 'toggle-warmups') { toggleWarmups(); return; }
   if (action === 'tick-warmup') { tickWarmup(Number(target.dataset.reps)); return; }
   if (action === 'finish-workout') { endWorkoutEarly(); return; }
