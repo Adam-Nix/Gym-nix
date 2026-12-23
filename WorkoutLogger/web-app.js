@@ -814,6 +814,7 @@ function isNewPersonalBest(exerciseName, weightKg, reps) {
 function showToast(msg) {
   clearTimeout(state.toastTimerId);
   state.toastMessage = msg;
+  state.errorMessage = null;
   render();
   state.toastTimerId = setTimeout(() => { state.toastMessage = null; render(); }, 3000);
 }
@@ -879,6 +880,7 @@ function addWorkoutLog() {
   if (parsedDropReps !== null && (!Number.isInteger(parsedDropReps) || parsedDropReps < 1 || parsedDropReps > 999)) {
     showError('Drop reps must be a whole number between 1 and 999.'); return;
   }
+  state.errorMessage = null; // everything is filled in correctly now
 
   const weightKgVal = displayToKg(parsedWeight);
   const dropWeightKgVal = displayToKg(parsedDropWeight);
@@ -3000,7 +3002,7 @@ function renderSets() {
   // In a workout, explain the boxes only until a first workout has been done.
   const firstTime = ex && state.logs.every(l => state.workout.exercises.some(e => e.logIds.includes(l.id)));
   const hint = !ex ? 'Logged today. Tap a set to change it.'
-    : !firstTime ? '' : logs.length ? 'Tap a logged set to change it.' : 'Each press of the button logs one set.';
+    : !firstTime ? '' : logs.length ? 'Tap a logged set to change it.' : state.logs.length ? '' : 'Each press of the button logs one set.';
   return `
     <div>
       ${hint ? `<div class="set-hint">${hint}</div>` : ''}
@@ -3088,7 +3090,7 @@ function renderLog(comparison) {
         </div>
         <svg class="picker-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>` : ''}
-      ${inWorkout || suggestions.length === 0 ? '' : `<div class="chips-scroll">
+      ${inWorkout || loggedToday || suggestions.length === 0 ? '' : `<div class="chips-scroll">
         ${suggestions.map((item) => `
           <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}" data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
         `).join('')}
@@ -3199,12 +3201,10 @@ function renderHistory(stats) {
                     ${entries.map((entry) => `
                       <div class="hist-set-row">
                         <div class="hist-set-left">
-                          <span class="hist-set-stats">${fmtSet(entry.weight_kg, entry.reps)}${entry.set_count > 1 ? ` × ${entry.set_count} sets` : ''}${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtSet(entry.drop_weight_kg, entry.drop_reps)}` : ''}${entry.rir != null ? ` · ${fmtRir(entry.rir)}` : ''}</span>
-                          ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
+                          <span class="hist-set-stats">${fmtSet(entry.weight_kg, entry.reps)}${entry.set_count > 1 ? ` × ${entry.set_count} sets` : ''}</span>
                         </div>
                         <div class="hist-right">
                           ${records.has(entry.id) ? `<span class="pr-badge">PR</span>` : ''}
-                          ${entry.drop_weight_kg != null || entry.drop_reps != null ? `<span class="drop-badge">DROP</span>` : ''}
                           <button class="icon-btn edit" data-action="edit-log" data-id="${escapeHtml(entry.id)}" title="Edit">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                           </button>
@@ -3215,6 +3215,11 @@ function renderHistory(stats) {
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                           </button>
                         </div>
+                        ${[
+                          entry.drop_weight_kg != null || entry.drop_reps != null ? `Drop set: ${fmtSet(entry.drop_weight_kg, entry.drop_reps)}` : '',
+                          entry.rir != null ? fmtRir(entry.rir) : '',
+                        ].filter(Boolean).join(' · ').replace(/.+/, '<div class="hist-detail">$&</div>')}
+                        ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
                       </div>`).join('')}
                   </div>`;
                 }).join('');
@@ -3505,8 +3510,8 @@ function render() {
   }
   const focus = captureFocus();
   const notice = state.errorMessage
-    ? `<div class="app-toast app-toast--error" role="alert">${escapeHtml(state.errorMessage)}</div>`
-    : state.toastMessage ? `<div class="app-toast" role="status">${escapeHtml(state.toastMessage)}</div>` : '';
+    ? `<div class="app-toast app-toast--error${state.activeTab === TAB.log ? '' : ' app-toast--low'}" role="alert">${escapeHtml(state.errorMessage)}</div>`
+    : state.toastMessage ? `<div class="app-toast${state.activeTab === TAB.log ? '' : ' app-toast--low'}" role="status">${escapeHtml(state.toastMessage)}</div>` : '';
   app.innerHTML = tabContent + renderPicker() + renderWelcomeCard() + notice;
   restoreFocus(focus);
   // Keep the current set in view when there are more than fit.

@@ -660,9 +660,10 @@ a.help-link {
 
 .hist-set-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.75rem;
+  column-gap: 0.75rem;
   padding: 0.35rem 1rem 0.35rem 1.4rem;
   border-top: 1px solid var(--sep);
 }
@@ -690,6 +691,14 @@ a.help-link {
   margin-top: 0.15rem;
 }
 
+.hist-detail,
+.hist-note { flex-basis: 100%; overflow-wrap: anywhere; }
+
+.hist-detail {
+  font-size: 0.8rem;
+  color: var(--text2);
+}
+
 .hist-note {
   font-size: 0.73rem;
   color: var(--text3);
@@ -714,22 +723,6 @@ a.help-link {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   white-space: nowrap;
-}
-
-.drop-badge {
-  background: var(--blue-bg);
-  color: var(--blue);
-  border-radius: 999px;
-  padding: 0.2rem 0.55rem;
-  font-size: 0.65rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.drop-arrow {
-  color: var(--text3);
 }
 
 .icon-btn {
@@ -2130,7 +2123,7 @@ a.help-link {
 /* ===== APP TOAST ===== */
 .app-toast {
   position: fixed;
-  top: calc(var(--safe-top) + 0.5rem); /* the bottom belongs to the Log button and the timer */
+  top: calc(var(--safe-top) + 0.5rem); /* on Log, the bottom belongs to the Log button and the timer */
   left: 0;
   right: 0;
   margin: 0 auto;
@@ -2148,6 +2141,10 @@ a.help-link {
   text-align: center;
   animation: fade-in 200ms ease;
 }
+
+/* On the other tabs, the top holds buttons such as Edit Plan. */
+.app-toast--low { top: auto; bottom: calc(var(--nav-h) + var(--safe-bottom) + 1rem); }
+body.timer-active .app-toast--low { bottom: calc(var(--nav-h) + var(--safe-bottom) + 5rem); }
 
 .app-toast--error {
   color: var(--red);
