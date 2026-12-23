@@ -877,6 +877,21 @@ group('Import size limit', () => {
   });
 });
 
+// These read the real source, so they can't drift from the app.
+group('Starter plans — every exercise exists in the catalog', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const literal = (name) => new Function(`return ${src.match(new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n\\]);`))[1]}`)();
+  const names = new Set(literal('MASTER_EXERCISES').map(([name]) => name));
+  for (const plan of literal('PLAN_TEMPLATES')) {
+    test(plan.name, () => {
+      for (const day of plan.days) for (const [name, sets, min, max] of day.exercises) {
+        ok(names.has(name), `Not in catalog: ${name}`);
+        ok(sets >= 1 && min >= 1 && max >= min, `Bad sets or reps: ${name}`);
+      }
+    });
+  }
+});
+
 // ─── Summary ───────────────────────────────────────────────────────────────
 const total = passed + failed;
 console.log(`\n${'─'.repeat(50)}`);

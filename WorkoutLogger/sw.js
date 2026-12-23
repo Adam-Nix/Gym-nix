@@ -1,4 +1,4 @@
-const CACHE_NAME = 'workout-logger-pwa-v9';
+const CACHE_NAME = 'workout-logger-pwa-v10';
 const APP_ASSETS = [
   './',
   './index.html',

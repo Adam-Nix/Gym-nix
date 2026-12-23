@@ -2212,3 +2212,98 @@ a.help-link {
 /* The rest timer floats above the nav; keep the last button reachable under it. */
 body.timer-active .app-shell { padding-bottom: 5.5rem; }
 body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 6rem); }
+
+/* ===== GUIDED WORKOUT ===== */
+.workout-card {
+  background: var(--surface);
+  border: 1px solid rgba(48, 209, 88, 0.3);
+  border-radius: var(--r-xl);
+  padding: 0.9rem 1.1rem;
+  min-width: 0;
+}
+
+.workout-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.workout-kicker { font-size: 0.75rem; font-weight: 600; color: var(--green); }
+.workout-now { font-size: 1.15rem; font-weight: 700; margin-top: 0.15rem; }
+.workout-target { font-size: 0.85rem; color: var(--text2); margin-top: 0.15rem; }
+
+.workout-finish-btn {
+  flex-shrink: 0;
+  background: var(--surface2);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.workout-steps {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workout-steps::-webkit-scrollbar { display: none; }
+
+.workout-step {
+  flex-shrink: 0;
+  background: var(--surface2);
+  color: var(--text2);
+  border-radius: 999px;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.workout-step.done { color: var(--green); }
+.workout-step.current { background: var(--blue-bg); color: var(--blue); }
+
+/* ===== STARTER PLANS ===== */
+.template-list { display: grid; gap: 0.6rem; margin: 1.25rem 0; }
+
+.template-btn {
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  padding: 0.85rem 1rem;
+  text-align: left;
+}
+
+.template-btn:active { opacity: 0.6; }
+.template-name { display: block; font-weight: 700; color: var(--text); }
+.template-sub { display: block; font-size: 0.8rem; color: var(--text2); margin-top: 0.15rem; }
+
+/* ===== REST SETTINGS ===== */
+.rest-settings { padding: 0.25rem 1.1rem; }
+
+.rest-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+}
+
+.rest-setting + .rest-setting { border-top: 1px solid var(--sep); }
+.rest-setting-label { font-size: 0.9rem; }
+.stepper { display: flex; align-items: center; gap: 0.35rem; }
+
+.stepper-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--surface2);
+  color: var(--blue);
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.stepper-btn:disabled { opacity: 0.35; }
+.stepper-value { min-width: 3rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }

@@ -10,6 +10,10 @@
     "SystemBars": {
       "style": "DARK"
     },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_rest",
+      "iconColor": "#30D158"
+    },
     "SplashScreen": {
       "launchShowDuration": 0
     }

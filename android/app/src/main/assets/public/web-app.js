@@ -180,20 +180,54 @@ const BODY_WEIGHT_KEY = 'just-lift-bodyweight-v1';
 const WELCOMED_KEY = 'just-lift-welcomed-v1';
 const CUSTOM_EXERCISES_KEY = 'just-lift-custom-exercises-v1';
 const UNIT_KEY = 'just-lift-unit-v1';
+const REST_KEY = 'just-lift-rest-v1';
+const ALERTS_ASKED_KEY = 'just-lift-alerts-asked-v1';
+const WORKOUT_KEY = 'just-lift-active-workout-v1';
+const REST_DEFAULTS = { big: 180, small: 90 };
+const REST_MAX = 600;
+const REST_STEP = 15;
+const REST_NOTIFICATION_ID = 1;
+const REST_CHANNEL_ID = 'rest-timer';
 const LB_PER_KG = 2.2046226218;
 const PLATE_SETS = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
 const BAR_OPTIONS = { kg: ['20', '15', '10'], lb: ['45', '35', '15'] };
 const TAB = { plan: 'plan', log: 'log', history: 'history', stats: 'stats' };
+// Starter plans. Exercise rows are [name, sets, repMin, repMax]; every name must
+// exist in MASTER_EXERCISES (scripts/tests.js checks this).
+const PLAN_TEMPLATES = [
+  {
+    id: 'ppl', name: 'Push / Pull / Legs', sub: '3 days · a classic split',
+    days: [
+      { title: 'Push', exercises: [['Bench Press', 4, 6, 8], ['Barbell Overhead Press', 3, 8, 10], ['Incline Dumbbell Press', 3, 8, 12], ['Lateral Raises', 3, 12, 15], ['Tricep Rope Pushdown', 3, 10, 15]] },
+      { title: 'Pull', exercises: [['Deadlift', 3, 5, 5], ['Lat Pulldown', 3, 8, 12], ['Barbell Row', 3, 8, 10], ['Face Pull', 3, 12, 15], ['Bicep Curls', 3, 10, 12]] },
+      { title: 'Legs', exercises: [['Squats', 4, 6, 8], ['Romanian Deadlift', 3, 8, 10], ['Leg Press', 3, 10, 12], ['Lying Leg Curl', 3, 10, 12], ['Standing Calf Raise', 4, 12, 15]] },
+    ],
+  },
+  {
+    id: 'upper-lower', name: 'Upper / Lower', sub: '2 days · repeat twice a week',
+    days: [
+      { title: 'Upper', exercises: [['Bench Press', 4, 6, 8], ['Barbell Row', 4, 6, 8], ['Shoulder Press', 3, 8, 12], ['Lat Pulldown', 3, 8, 12], ['Bicep Curls', 3, 10, 12], ['Tricep Rope Pushdown', 3, 10, 15]] },
+      { title: 'Lower', exercises: [['Squats', 4, 6, 8], ['Romanian Deadlift', 3, 8, 10], ['Leg Press', 3, 10, 12], ['Lying Leg Curl', 3, 10, 12], ['Standing Calf Raise', 4, 12, 15]] },
+    ],
+  },
+  {
+    id: 'full-body', name: 'Full Body', sub: '2 days · alternate them, good for beginners',
+    days: [
+      { title: 'Full Body A', exercises: [['Squats', 3, 8, 10], ['Bench Press', 3, 8, 10], ['Lat Pulldown', 3, 8, 12], ['Crunch', 3, 12, 15]] },
+      { title: 'Full Body B', exercises: [['Deadlift', 3, 5, 5], ['Barbell Overhead Press', 3, 8, 10], ['Seated Row', 3, 8, 12], ['Walking Lunges', 3, 10, 12]] },
+    ],
+  },
+];
 const APP_FEATURES = [
-  { section: 'Log & Track', items: ['Log sets — weight, reps, sets and notes', 'Drop sets — track weight drops within a set', 'Rest timer — auto-starts after every set', 'Personal records — automatic PR detection'] },
-  { section: 'Planning', items: ['Workout plans — build multi-day training schedules', 'History to plan — save any past session as a plan day'] },
+  { section: 'Log & Track', items: ['Log sets — weight, reps, sets and notes', 'Drop sets — track weight drops within a set', 'Rest timer — auto-starts after every set, with times you choose', 'Personal records — automatic PR detection'] },
+  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'History to plan — save any past session as a plan day'] },
   { section: 'Progress', items: ['Exercise charts — weight trend per lift over time', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — log and chart your weight', 'Streaks — consecutive training day counter'] },
   { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
   { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
 ];
 const TOUR_STEPS = [
-  { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Build multi-day workout plans in Edit Plan. Tap Start on any day to jump straight into logging.' },
-  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and hit Log Set. A rest timer starts automatically after every set.' },
+  { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Pick a ready-made plan or build your own. Tap Start on any day and the app takes you through it, exercise by exercise.' },
+  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and hit Log Set. A rest timer starts automatically after every set. Set your own rest times in Stats.' },
   { tab: 'History', title: 'Review your sessions', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`, text: 'Every workout is saved by date. Edit, repeat or delete entries, and export a backup of your data anytime.' },
   { tab: 'Stats', title: 'Watch your progress', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`, text: 'Charts for every lift, estimated 1RM, workouts per week and body weight tracking — plus a plate calculator.' },
 ];
@@ -238,6 +272,10 @@ const state = {
   undoTimerId: null,
   restTimer: { active: false, remaining: 0, total: 0 },
   _timerInterval: null,
+  rest: loadRestTimes(),
+  // Screen-off alerts, Android app only. display/exact: Android has granted it.
+  alerts: { supported: false, display: false, exact: false },
+  workout: null,
   planEditMode: false,
   editingLogId: null,
   progressExercise: null,
@@ -405,6 +443,8 @@ async function initializeStorage() {
   state.bodyWeightLogs = loadBodyWeightLogs();
   state.customExercises = loadCustomExercises();
   rebuildCatalog();
+  state.workout = loadWorkout();
+  if (state.workout) goToWorkoutExercise(state.workout.index);
   if (!localStorage.getItem(WELCOMED_KEY)) state.showWelcome = true;
 
   state.loading = false;
@@ -621,7 +661,7 @@ function getStats() {
     return best;
   }, null);
   return {
-    totalEntries: state.logs.length,
+    totalSets: state.logs.reduce((n, l) => n + (l.set_count || 1), 0),
     uniqueExercises: new Set(state.logs.map((item) => item.exercise_name)).size,
     weekSessionDays,
     lastLoggedAt: state.logs[0]?.logged_at || null,
@@ -784,14 +824,16 @@ function addWorkoutLog() {
     state.editingLogId = null;
     saveLogs().catch(err => console.error('Failed to save edit', err));
     resetLogForm(false);
+    if (state.workout) goToWorkoutExercise(state.workout.index);
     state.activeTab = TAB.history;
     render();
     return;
   }
 
   const isPR = isNewPersonalBest(exerciseName, weightKgVal, parsedReps);
+  const logId = generateId();
   state.logs.unshift({
-    id: generateId(),
+    id: logId,
     exercise_name: exerciseName,
     weight_kg: weightKgVal,
     reps: parsedReps,
@@ -803,11 +845,156 @@ function addWorkoutLog() {
     pr: isPR,
   });
   saveLogs().catch((err) => console.error('Failed to persist workout log', err));
-  startRestTimer(category === 'Big');
   state.form.exerciseName = exerciseName;
   resetLogForm(true);
-  state.activeTab = TAB.history;
+  if (state.workout) {
+    recordWorkoutSet(exerciseName, logId);
+    if (!nextWorkoutIndex()) { finishWorkout(); return; }
+  } else {
+    state.activeTab = TAB.history;
+  }
+  startRestTimer(category === 'Big');
   render();
+}
+
+// ===== GUIDED WORKOUT =====
+// Tapping Start on a plan day copies it into state.workout. Progress is derived
+// from the logged sets, so deleting, undoing or editing a set stays in step. It is
+// kept in localStorage because Android may kill the app between sets.
+
+function loadWorkout() {
+  try {
+    const w = JSON.parse(localStorage.getItem(WORKOUT_KEY));
+    const fresh = Date.now() - w.startedAt < 12 * 60 * 60 * 1000;
+    return fresh && w.exercises[w.index] && w.exercises.every(ex => Array.isArray(ex.logIds)) ? w : null;
+  } catch { return null; }
+}
+
+function saveWorkout() {
+  if (state.workout) localStorage.setItem(WORKOUT_KEY, JSON.stringify(state.workout));
+  else localStorage.removeItem(WORKOUT_KEY);
+}
+
+function workoutSetsDone(ex) {
+  return state.logs.reduce((n, l) => (ex.logIds.includes(l.id) ? n + (l.set_count || 1) : n), 0);
+}
+
+function workoutSetsLeft() {
+  return state.workout.exercises.reduce((n, ex) => n + Math.max(0, ex.sets - workoutSetsDone(ex)), 0);
+}
+
+function startWorkout(dayNumber) {
+  const day = state.plan.find(d => d.dayNumber === dayNumber);
+  if (!day) return;
+  if (isActiveWorkoutDay(day)) { state.activeTab = TAB.log; render(); return; }
+  if (day.exercises.length === 0) { showError('Add some exercises to this day first.'); return; }
+  if (state.workout && !confirm(`End "${state.workout.title}" and start "${day.title}"? Sets you logged are kept.`)) return;
+  state.editingLogId = null;
+  state.workout = {
+    dayNumber, title: day.title, startedAt: Date.now(), index: 0,
+    exercises: day.exercises.map(ex => ({ ...ex, logIds: [] })),
+  };
+  goToWorkoutExercise(0);
+  state.activeTab = TAB.log;
+  render();
+}
+
+function isActiveWorkoutDay(day) {
+  return !!state.workout && state.workout.dayNumber === day.dayNumber && state.workout.title === day.title;
+}
+
+// Load an exercise into the log form: last weight used, and the target reps.
+function goToWorkoutExercise(index) {
+  const ex = state.workout.exercises[index];
+  if (!ex) return;
+  state.workout.index = index;
+  resetLogForm(false);
+  state.form.exerciseName = ex.name;
+  const last = state.logs.find(l => l.exercise_name === ex.name);
+  if (last?.weight_kg != null) state.form.weightKg = String(kgToDisplay(last.weight_kg));
+  const reps = last && ex.logIds.includes(last.id) ? last.reps : ex.repMax;
+  state.form.reps = reps != null ? String(reps) : '';
+  saveWorkout();
+}
+
+// Credit a set to the workout, then load whatever comes next. A set of an exercise
+// that isn't in the plan is still logged, it just doesn't move the workout on.
+function recordWorkoutSet(exerciseName, logId) {
+  const { exercises, index } = state.workout;
+  const same = (ex) => normalizeExerciseName(ex.name) === normalizeExerciseName(exerciseName);
+  const at = same(exercises[index]) ? index : exercises.findIndex(same);
+  if (at >= 0) {
+    exercises[at].logIds.push(logId);
+    state.workout.index = at;
+  }
+  const next = nextWorkoutIndex();
+  goToWorkoutExercise(next ? next.index : state.workout.index);
+}
+
+// The current exercise until its sets are done, then the next unfinished one,
+// wrapping round to any that were skipped. Null when everything is done.
+function nextWorkoutIndex() {
+  const { exercises, index } = state.workout;
+  for (let i = 0; i < exercises.length; i++) {
+    const at = (index + i) % exercises.length;
+    if (workoutSetsDone(exercises[at]) < exercises[at].sets) return { index: at };
+  }
+  return null;
+}
+
+function finishWorkout() {
+  const w = state.workout;
+  const sets = w.exercises.reduce((n, ex) => n + workoutSetsDone(ex), 0);
+  const mins = Math.max(1, Math.round((Date.now() - w.startedAt) / 60000));
+  state.workout = null;
+  saveWorkout();
+  resetLogForm(false);
+  stopRestTimer();
+  state.activeTab = sets > 0 ? TAB.history : TAB.plan;
+  showToast(sets > 0 ? `${w.title} finished: ${sets} set${sets === 1 ? '' : 's'} in ${mins} min` : `${w.title} ended`);
+}
+
+function endWorkoutEarly() {
+  const left = workoutSetsLeft();
+  if (left > 0 && !confirm(`Finish now? ${left} set${left === 1 ? ' is' : 's are'} left. Sets you logged are kept.`)) return;
+  finishWorkout();
+}
+
+function renderWorkoutCard() {
+  const w = state.workout;
+  const ex = w.exercises[w.index];
+  const done = workoutSetsDone(ex);
+  const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
+  return `
+    <div class="workout-card">
+      <div class="workout-head">
+        <div>
+          <div class="workout-kicker">${escapeHtml(w.title)} · exercise ${w.index + 1} of ${w.exercises.length}</div>
+          <div class="workout-now">${escapeHtml(ex.name)}</div>
+          <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`} · aim for ${reps} reps</div>
+        </div>
+        <button class="workout-finish-btn" data-action="finish-workout">Finish</button>
+      </div>
+      <div class="workout-steps">
+        ${w.exercises.map((e, i) => {
+          const n = workoutSetsDone(e);
+          return `<button class="workout-step${i === w.index ? ' current' : ''}${n >= e.sets ? ' done' : ''}" data-action="workout-goto" data-index="${i}">${escapeHtml(e.name)} <b>${n >= e.sets ? '✓' : `${n}/${e.sets}`}</b></button>`;
+        }).join('')}
+        ${state.form.exerciseName === ex.name ? '<button class="workout-step" data-action="open-picker">+ Other</button>' : ''}
+      </div>
+    </div>`;
+}
+
+function applyPlanTemplate(id) {
+  const template = PLAN_TEMPLATES.find(t => t.id === id);
+  if (!template || state.plan.length > 0) return;
+  state.plan = template.days.map((day, i) => ({
+    dayNumber: i + 1,
+    title: day.title,
+    exercises: day.exercises.map(([name, sets, repMin, repMax]) => ({ name, sets, repMin, repMax, category: getCatalogCategory(name) })),
+  }));
+  savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+  showToast(`${template.name} added. Tap Edit Plan to change it.`);
 }
 
 function startEditLog(id) {
@@ -829,6 +1016,7 @@ function startEditLog(id) {
 function cancelEditLog() {
   state.editingLogId = null;
   resetLogForm(false);
+  if (state.workout) goToWorkoutExercise(state.workout.index);
   render();
 }
 
@@ -1250,6 +1438,10 @@ function addDayToPlan() {
 }
 
 function removeDayFromPlan(dayIndex) {
+  const day = state.plan[dayIndex];
+  if (!day) return;
+  const count = day.exercises.length;
+  if (count > 0 && !confirm(`Remove "${day.title}" and its ${count} exercise${count === 1 ? '' : 's'}? This can't be undone.`)) return;
   state.plan.splice(dayIndex, 1);
   state.plan.forEach((d, i) => { d.dayNumber = i + 1; });
   render();
@@ -1279,8 +1471,105 @@ function finishPlanEdit() {
 
 // ===== REST TIMER =====
 
+function loadRestTimes() {
+  const valid = (v, fallback) => (Number.isInteger(v) && v >= 0 && v <= REST_MAX ? v : fallback);
+  try {
+    const saved = JSON.parse(localStorage.getItem(REST_KEY)) || {};
+    return { big: valid(saved.big, REST_DEFAULTS.big), small: valid(saved.small, REST_DEFAULTS.small) };
+  } catch { return { ...REST_DEFAULTS }; }
+}
+
+function adjustRestTime(kind, delta) {
+  if (!(kind in REST_DEFAULTS)) return;
+  state.rest[kind] = Math.min(REST_MAX, Math.max(0, state.rest[kind] + delta));
+  localStorage.setItem(REST_KEY, JSON.stringify(state.rest));
+  render();
+}
+
+function fmtRest(seconds) {
+  return seconds === 0 ? 'Off' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+// --- Screen-off alert. The timer itself is JS, which Android suspends in the
+// background, so when the app is hidden the end time is handed to Android as a
+// scheduled notification, and taken back when the app returns.
+
+function notificationsPlugin() {
+  return window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.LocalNotifications : null;
+}
+
+async function refreshAlerts() {
+  const plugin = notificationsPlugin();
+  if (!plugin) return;
+  try {
+    const { display } = await plugin.checkPermissions();
+    const { exact_alarm: exact } = await plugin.checkExactNotificationSetting();
+    const next = { supported: true, display: display === 'granted', exact: exact === 'granted' };
+    const changed = JSON.stringify(next) !== JSON.stringify(state.alerts);
+    state.alerts = next;
+    if (changed && state.activeTab === TAB.stats) render();
+  } catch (err) { console.warn('Could not read notification settings', err); }
+}
+
+async function initAlerts() {
+  const plugin = notificationsPlugin();
+  if (!plugin) return;
+  await refreshAlerts();
+  plugin.createChannel({ id: REST_CHANNEL_ID, name: 'Rest timer', description: 'Tells you when your rest is over', importance: 4, visibility: 1, vibration: true })
+    .catch(err => console.warn('Could not create notification channel', err));
+}
+
+async function requestAlerts() {
+  const plugin = notificationsPlugin();
+  if (!plugin) return;
+  localStorage.setItem(ALERTS_ASKED_KEY, '1');
+  try { await plugin.requestPermissions(); } catch (err) { console.warn('Notification permission request failed', err); }
+  await refreshAlerts();
+}
+
+async function enableAlertsFromSettings() {
+  await requestAlerts();
+  if (!state.alerts.display) showError('Notifications are blocked. Allow them for Just Lift in your phone settings.');
+}
+
+async function requestExactAlerts() {
+  const plugin = notificationsPlugin();
+  if (!plugin) return;
+  try { await plugin.changeExactNotificationSetting(); } catch (err) { console.warn('Could not open alarm settings', err); }
+  await refreshAlerts();
+}
+
+function scheduleRestAlert() {
+  const plugin = notificationsPlugin();
+  const { active, endsAt } = state.restTimer;
+  if (!plugin || !state.alerts.display || !active || endsAt - Date.now() < 1000) return;
+  plugin.schedule({
+    notifications: [{
+      id: REST_NOTIFICATION_ID,
+      channelId: REST_CHANNEL_ID,
+      title: 'Rest over',
+      body: state.workout ? `Next: ${state.workout.exercises[state.workout.index].name}` : 'Time for your next set.',
+      schedule: { at: new Date(endsAt), allowWhileIdle: true },
+      // Asking for an exact alarm without the permission makes the plugin open
+      // Android's settings screen, so only ask when it is already granted.
+      isExactNotification: state.alerts.exact,
+    }],
+  }).catch(err => console.warn('Could not schedule rest alert', err));
+}
+
+function clearRestAlert() {
+  const plugin = notificationsPlugin();
+  if (!plugin) return;
+  const notifications = [{ id: REST_NOTIFICATION_ID }];
+  plugin.cancel({ notifications }).catch(() => {});
+  plugin.removeDeliveredNotifications({ notifications }).catch(() => {});
+}
+
 function startRestTimer(isHeavy) {
-  const duration = isHeavy ? 180 : 90;
+  const duration = isHeavy ? state.rest.big : state.rest.small;
+  if (duration === 0) { stopRestTimer(); return; }
+  // Ask once, the first time an alert would be useful.
+  if (state.alerts.supported && !state.alerts.display && !localStorage.getItem(ALERTS_ASKED_KEY)) requestAlerts();
   clearInterval(state._timerInterval);
   state.restTimer = { active: true, remaining: duration, total: duration, endsAt: Date.now() + duration * 1000 };
   state._timerInterval = setInterval(tick, 1000);
@@ -1295,7 +1584,8 @@ function tick() {
     clearInterval(state._timerInterval);
     state._timerInterval = null;
     state.restTimer.active = false;
-    if (navigator.vibrate) navigator.vibrate([100, 60, 100, 60, 250]);
+    // If it ran out while the app was hidden, the notification already buzzed.
+    if (navigator.vibrate && Date.now() - state.restTimer.endsAt < 2000) navigator.vibrate([100, 60, 100, 60, 250]);
   }
   updateTimerBar();
 }
@@ -1728,6 +2018,10 @@ function renderTourStep() {
 
 // ===== RENDER =====
 
+function restText(seconds) {
+  return seconds === 0 ? 'no timer' : `${fmtRest(seconds)} rest`;
+}
+
 function renderDayCard(day) {
   return `
     <div class="day-card">
@@ -1740,7 +2034,7 @@ function renderDayCard(day) {
           <span class="day-count-pill">${day.exercises.length} moves</span>
           <button class="start-btn" data-action="start-day" data-day="${day.dayNumber}">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            Start
+            ${isActiveWorkoutDay(day) ? 'Resume' : 'Start'}
           </button>
         </div>
       </div>
@@ -1757,8 +2051,8 @@ function renderDayCard(day) {
         }).join('')}
       </div>
       <div class="rest-guide">
-        <span class="rest-item">Big lifts: 3–4 min rest</span>
-        <span class="rest-item">Accessories: 1 min rest</span>
+        <span class="rest-item">Big lifts: ${restText(state.rest.big)}</span>
+        <span class="rest-item">Accessories: ${restText(state.rest.small)}</span>
       </div>
     </div>`;
 }
@@ -1820,7 +2114,7 @@ function renderPlan(stats) {
       <div class="stats-row">
         <div class="stat-chip"><span class="stat-value ${stats.streak > 0 ? 'orange' : ''}">${stats.streak}</span><span class="stat-label">Streak</span></div>
         <div class="stat-chip"><span class="stat-value green">${stats.weekSessionDays}</span><span class="stat-label">This week</span></div>
-        <div class="stat-chip"><span class="stat-value blue">${stats.totalEntries}</span><span class="stat-label">Total sets</span></div>
+        <div class="stat-chip"><span class="stat-value blue">${stats.totalSets}</span><span class="stat-label">Total sets</span></div>
         <div class="stat-chip"><span class="stat-value">${stats.uniqueExercises}</span><span class="stat-label">Exercises</span></div>
       </div>
       ${state.installEvent ? `
@@ -1835,8 +2129,15 @@ function renderPlan(stats) {
         <div class="empty-state">
           <div class="empty-icon">📋</div>
           <div class="empty-title">No training days yet</div>
-          <div class="empty-text">Add your exercises to get started.</div>
-          <button class="plan-edit-btn" data-action="start-plan-edit" style="margin-top:1rem">Edit Plan</button>
+          <div class="empty-text">Start from a ready-made plan. You can change anything later.</div>
+          <div class="template-list">
+            ${PLAN_TEMPLATES.map(t => `
+              <button class="template-btn" data-action="use-template" data-template="${t.id}">
+                <span class="template-name">${escapeHtml(t.name)}</span>
+                <span class="template-sub">${escapeHtml(t.sub)}</span>
+              </button>`).join('')}
+          </div>
+          <button class="plan-edit-btn" data-action="start-plan-edit">Or build your own</button>
         </div>` :
         state.plan.map((day, dayIndex) => editMode ? renderDayCardEdit(day, dayIndex) : renderDayCard(day)).join('')}
       ${editMode ? `
@@ -1856,6 +2157,9 @@ function renderPlan(stats) {
 function renderLog(comparison) {
   const suggestions = getSuggestions();
   const isEditing = !!state.editingLogId;
+  const inWorkout = !!state.workout && !isEditing;
+  // The workout card already names the exercise; repeat it only when off-plan.
+  const showPicker = !inWorkout || state.form.exerciseName !== state.workout.exercises[state.workout.index].name;
   const lastStr = comparison?.latest ? `${fmtWeight(comparison.latest.weight_kg)} ${state.unit} × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
   const bestStr = comparison?.best ? `${Math.round(kgToDisplay(comparison.best._e1rm))} ${state.unit}` : '–';
   const bestSub = comparison?.best ? `${fmtWeight(comparison.best.weight_kg)} ${state.unit} × ${comparison.best.reps ?? 1} reps` : '';
@@ -1865,18 +2169,19 @@ function renderLog(comparison) {
       <div class="page-title">${isEditing ? 'Edit Set' : 'Log Set'}</div>
     </div>
     <div class="log-stack">
-      <button class="exercise-picker-btn" data-action="open-picker">
+      ${inWorkout ? renderWorkoutCard() : ''}
+      ${showPicker ? `<button class="exercise-picker-btn" data-action="open-picker">
         <div class="picker-btn-inner">
           <div class="picker-btn-kicker">Exercise</div>
           <div class="picker-btn-value ${state.form.exerciseName ? '' : 'empty'}">${escapeHtml(state.form.exerciseName || 'Select exercise')}</div>
         </div>
         <svg class="picker-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      <div class="chips-scroll">
+      </button>` : ''}
+      ${inWorkout ? '' : `<div class="chips-scroll">
         ${suggestions.map((item) => `
           <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}" data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
         `).join('')}
-      </div>
+      </div>`}
       ${comparison ? `
         <div class="perf-card">
           <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
@@ -2092,6 +2397,32 @@ function renderStatsExerciseResults() {
   </div>`;
 }
 
+function renderRestSetting(kind, label) {
+  const value = state.rest[kind];
+  return `
+    <div class="rest-setting">
+      <span class="rest-setting-label">${label}</span>
+      <div class="stepper">
+        <button class="stepper-btn" data-action="adjust-rest" data-kind="${kind}" data-delta="-${REST_STEP}" aria-label="Shorter rest for ${label}" ${value <= 0 ? 'disabled' : ''}>−</button>
+        <span class="stepper-value" id="rest-${kind}" aria-live="polite">${fmtRest(value)}</span>
+        <button class="stepper-btn" data-action="adjust-rest" data-kind="${kind}" data-delta="${REST_STEP}" aria-label="Longer rest for ${label}" ${value >= REST_MAX ? 'disabled' : ''}>+</button>
+      </div>
+    </div>`;
+}
+
+function renderAlertSetting() {
+  const { supported, display, exact } = state.alerts;
+  if (!supported) return '';
+  const row = (text, action, button) => `
+    <div class="rest-setting">
+      <span class="rest-setting-label">${text}</span>
+      ${button ? `<button class="start-btn" data-action="${action}">${button}</button>` : ''}
+    </div>`;
+  if (!display) return row('Alert when the screen is off', 'enable-alerts', 'Turn on');
+  if (!exact) return row('Screen-off alerts are on, but Android may delay them', 'enable-exact-alerts', 'Fix timing');
+  return row('Screen-off alerts are on');
+}
+
 function renderStats() {
   const entries = state.bodyWeightLogs;
   const todayStr = localDateKey();
@@ -2109,6 +2440,15 @@ function renderStats() {
         <div class="unit-btns">
           <button class="unit-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg">Kilograms (kg)</button>
           <button class="unit-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb">Pounds (lb)</button>
+        </div>
+      </div>
+
+      <div class="stats-section-block">
+        <div class="stats-section-label">Rest Timer</div>
+        <div class="day-card rest-settings">
+          ${renderRestSetting('big', 'Big lifts')}
+          ${renderRestSetting('small', 'Accessories')}
+          ${renderAlertSetting()}
         </div>
       </div>
 
@@ -2385,19 +2725,13 @@ document.addEventListener('click', (event) => {
     }
     return;
   }
-  if (action === 'start-day') {
-    const dayNumber = Number(target.dataset.day);
-    const day = state.plan.find(d => d.dayNumber === dayNumber);
-    if (day?.exercises.length > 0) {
-      const ex = day.exercises[0];
-      state.form.exerciseName = ex.name;
-      state.form.reps = String(ex.repMax || '');
-      state.form.setCount = String(ex.sets || '1');
-      state.activeTab = TAB.log;
-      render();
-    }
-    return;
-  }
+  if (action === 'start-day') { startWorkout(Number(target.dataset.day)); return; }
+  if (action === 'workout-goto') { goToWorkoutExercise(Number(target.dataset.index)); render(); return; }
+  if (action === 'finish-workout') { endWorkoutEarly(); return; }
+  if (action === 'use-template') { applyPlanTemplate(target.dataset.template); return; }
+  if (action === 'adjust-rest') { adjustRestTime(target.dataset.kind, Number(target.dataset.delta)); return; }
+  if (action === 'enable-alerts') { enableAlertsFromSettings(); return; }
+  if (action === 'enable-exact-alerts') { requestExactAlerts(); return; }
   if (action === 'start-plan-edit') { state.planEditMode = true; render(); return; }
   if (action === 'finish-plan-edit') { finishPlanEdit(); return; }
   if (action === 'add-day') { addDayToPlan(); return; }
@@ -2526,11 +2860,14 @@ if (window.Capacitor?.isNativePlatform?.()) {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    clearRestAlert();
+    refreshAlerts();
     tick();
-  } else if (state.planEditMode) {
-    // Android may kill the app in the background; don't lose unsaved plan edits.
-    savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
+    return;
   }
+  scheduleRestAlert();
+  // Android may kill the app in the background; don't lose unsaved plan edits.
+  if (state.planEditMode) savePlanToDb(state.plan).catch(err => console.error('Failed to save plan', err));
 });
 
 if ('serviceWorker' in navigator && !window.Capacitor) {
@@ -2539,3 +2876,4 @@ if ('serviceWorker' in navigator && !window.Capacitor) {
 
 render();
 initializeStorage();
+initAlerts();
