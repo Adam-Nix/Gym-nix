@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Send a build to the closed test on Google Play.
 
-  play_upload.py check            sign in, and check the version number is new
+  play_upload.py check            sign in and show the version numbers
+  play_upload.py check-new        the same, but fail if the version number is used
   play_upload.py upload APP.aab   do that, then upload and release to testers
 
 Needs PLAY_SERVICE_ACCOUNT_JSON in the environment. See docs/play-upload.md.
@@ -36,16 +37,18 @@ def sign_in():
     try:
         info = json.loads(raw)
         creds = service_account.Credentials.from_service_account_info(info, scopes=['https://www.googleapis.com/auth/androidpublisher'])
-    except ValueError:
+    except (ValueError, AttributeError, TypeError):
         # Not shown in full: the message could hold part of the key.
         raise PlayError('PLAY_SERVICE_ACCOUNT_JSON is not a service account key. Paste the whole .json file.') from None
     return AuthorizedSession(creds)
 
 
 def call(session, method, url, **kwargs):
-    from google.auth.exceptions import GoogleAuthError
+    from google.auth.exceptions import GoogleAuthError, TransportError
     try:
         reply = session.request(method, url, timeout=300, **kwargs)
+    except (TransportError, OSError):
+        raise PlayError('Could not reach Google. Try again in a few minutes.') from None
     except GoogleAuthError:
         raise PlayError('Google did not accept the service account key. It may have been deleted: make a new one.') from None
     if reply.status_code >= 400:
@@ -74,6 +77,9 @@ def run(session, action, version_code, version_name, notes='', bundle=None):
             return
         if not is_new:
             raise PlayError(f'versionCode {version_code} is already used. Raise it above {newest} in android/app/build.gradle.')
+        if action == 'check-new':
+            print('Ready to send.')
+            return
 
         language = call(session, 'GET', f'{edit}/details')['defaultLanguage']
         sent = call(session, 'POST', f"{HOST}/upload/{edit[len(HOST) + 1:]}/bundles?uploadType=media",
@@ -84,13 +90,17 @@ def run(session, action, version_code, version_name, notes='', bundle=None):
         if notes:
             release['releaseNotes'] = [{'language': language, 'text': notes}]
         call(session, 'PUT', f'{edit}/tracks/{TRACK}', json={'track': TRACK, 'releases': [release]})
+        # Without this, Google would cancel a review that is already running.
+        commit = f'{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW'
         try:
-            call(session, 'POST', f'{edit}:commit')
+            call(session, 'POST', commit)
             print(f'Sent {version_name} to closed testers. Google may review it first.')
         except PlayError as err:
             if 'changesNotSentForReview' not in str(err):
+                if 'review' in str(err).lower():
+                    raise PlayError(f'Nothing was sent. Google may still be reviewing an earlier change: try again when it is done. {err}') from None
                 raise
-            call(session, 'POST', f'{edit}:commit?changesNotSentForReview=true')
+            call(session, 'POST', f'{commit}&changesNotSentForReview=true')
             print(f'::warning::Uploaded {version_name}, but Google wants you to press "Send for review" in Play Console > Publishing overview.')
         committed = True
     finally:
@@ -99,14 +109,14 @@ def run(session, action, version_code, version_name, notes='', bundle=None):
 
 
 def main(args):
-    if args[:1] not in (['check'], ['upload']) or len(args) != (1 if args[0] == 'check' else 2):
+    if args[:1] not in (['check'], ['check-new'], ['upload']) or len(args) != (2 if args[0] == 'upload' else 1):
         raise PlayError(__doc__)
     code, name = app_version((ROOT / 'android/app/build.gradle').read_text())
     notes = (ROOT / 'store-assets/whats-new.txt').read_text().strip()
     if len(notes) > 500:
         raise PlayError(f'store-assets/whats-new.txt is {len(notes)} characters. Google allows 500.')
-    if args[0] == 'check':
-        run(sign_in(), 'check', code, name)
+    if args[0] != 'upload':
+        run(sign_in(), args[0], code, name)
     else:
         with open(args[1], 'rb') as bundle:
             run(sign_in(), 'upload', code, name, notes, bundle)

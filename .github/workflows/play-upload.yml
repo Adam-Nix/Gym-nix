@@ -33,9 +33,15 @@ jobs:
 
       # Fails early, before the slow build, if the key or version number is wrong.
       - name: Check Google Play
+        if: inputs.action != 'Send to closed testers'
         env:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: python3 scripts/play_upload.py check
+      - name: Check Google Play and the version number
+        if: inputs.action == 'Send to closed testers'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: python3 scripts/play_upload.py check-new
 
       - uses: actions/setup-node@v5
         with:
