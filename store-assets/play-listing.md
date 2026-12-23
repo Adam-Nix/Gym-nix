@@ -15,8 +15,12 @@ your data stays on your phone.
 
 LOG & TRACK
 • Log sets in seconds — weight, reps, sets and notes
+• One tap logs one set, and you always see what to aim for
+• Suggested weights and warm-up sets, based on your last session
+• Supersets — go back and forth between linked exercises
 • Drop sets — track weight drops within a set
-• Rest timer that starts after every set, with times you choose and an alert
+• Optional effort tracking (reps in reserve)
+• Rest timer that starts after every set, with its own time for each exercise and an alert
   when your screen is off
 • Automatic personal record detection based on estimated one-rep max, so a
   hard set of 10 counts just as much as a heavy single
@@ -31,7 +35,7 @@ PROGRESS
 • Estimated one-rep max (1RM) calculated from your logged sets
 • Workouts per week — a 12-week consistency chart
 • Works in kg or lb
-• Body weight tracking with its own chart
+• Body weight chart, with optional body fat and muscle
 • Training streak counter for consecutive workout days
 
 TOOLS

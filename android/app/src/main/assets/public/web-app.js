@@ -181,8 +181,10 @@ const WELCOMED_KEY = 'just-lift-welcomed-v1';
 const CUSTOM_EXERCISES_KEY = 'just-lift-custom-exercises-v1';
 const UNIT_KEY = 'just-lift-unit-v1';
 const REST_KEY = 'just-lift-rest-v1';
+const REST_MEMORY_KEY = 'just-lift-rest-memory-v1';
 const ALERTS_ASKED_KEY = 'just-lift-alerts-asked-v1';
 const WORKOUT_KEY = 'just-lift-active-workout-v1';
+const RIR_KEY = 'just-lift-track-rir-v1';
 const REST_DEFAULTS = { big: 180, small: 90 };
 const REST_MAX = 600;
 const REST_STEP = 15;
@@ -219,15 +221,15 @@ const PLAN_TEMPLATES = [
   },
 ];
 const APP_FEATURES = [
-  { section: 'Log & Track', items: ['Log sets — weight, reps, sets and notes', 'Drop sets — track weight drops within a set', 'Rest timer — auto-starts after every set, with times you choose', 'Personal records — automatic PR detection'] },
-  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'History to plan — save any past session as a plan day'] },
-  { section: 'Progress', items: ['Exercise charts — weight trend per lift over time', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — log and chart your weight', 'Streaks — consecutive training day counter'] },
+  { section: 'Log & Track', items: ['One tap logs one set — see which sets are done and what to aim for', 'Drop sets and notes — there when you need them', 'Rest timer — starts by itself, with its own time for each exercise', 'Effort (RIR) — optionally note how many reps you had left', 'Personal records — automatic PR detection'] },
+  { section: 'Planning', items: ['Workout plans — start from a ready-made plan or build your own', 'Guided workouts — tap Start and go through the day set by set', 'Suggested weights — see what to lift next and why, with warm-up sets', 'Supersets — link exercises and go back and forth', 'History to plan — save any past session as a plan day'] },
+  { section: 'Progress', items: ['Exercise charts — weight and reps of your best set each day', '1RM estimator — estimated one-rep max from your logs', 'Workouts per week — 12-week consistency chart', 'Works in kg or lb — switch anytime in Stats', 'Body weight tracking — with optional body fat and muscle', 'Streaks — consecutive training day counter'] },
   { section: 'Tools', items: ['Plate calculator — know exactly what to load on the bar', 'Custom exercises — add any exercise not in the list', 'Export & import — back up your data anytime'] },
   { section: 'Privacy', items: ['No account needed', 'No internet required', 'Everything stays on your device'] },
 ];
 const TOUR_STEPS = [
   { tab: 'Plan', title: 'Plan your training', svg: `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`, text: 'Pick a ready-made plan or build your own. Tap Start on any day and the app takes you through it, exercise by exercise.' },
-  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and hit Log Set. A rest timer starts automatically after every set. Set your own rest times in Stats.' },
+  { tab: 'Log', title: 'Log your sets', svg: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>`, text: 'Pick an exercise, enter weight and reps, and press the button after each set. A rest timer starts by itself, and you can change the rest for any exercise.' },
   { tab: 'History', title: 'Review your sessions', svg: `<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>`, text: 'Every workout is saved by date. Edit, repeat or delete entries, and export a backup of your data anytime.' },
   { tab: 'Stats', title: 'Watch your progress', svg: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`, text: 'Charts for every lift, estimated 1RM, workouts per week and body weight tracking — plus a plate calculator.' },
 ];
@@ -248,13 +250,16 @@ const state = {
     search: '',
     statsSearch: '',
     bodyWeightKg: '',
+    bodyFatPct: '',
+    bodyMuscle: '',
     pasteText: '',
     pastePlanText: '',
     plateWeight: '',
     barWeight: localStorage.getItem(UNIT_KEY) === 'lb' ? '45' : '20',
-    dropEnabled: false,
+    moreOpen: false,
     dropWeightKg: '',
     dropReps: '',
+    rir: null,
     customName: '',
     customBodyPart: 'Chest',
     customCategory: 'Big',
@@ -273,14 +278,18 @@ const state = {
   restTimer: { active: false, remaining: 0, total: 0 },
   _timerInterval: null,
   rest: loadRestTimes(),
+  restMemory: loadRestMemory(),
+  restEdit: null,
   // Screen-off alerts, Android app only. display/exact: Android has granted it.
   alerts: { supported: false, display: false, exact: false },
   workout: null,
   planEditMode: false,
   editingLogId: null,
+  editReturnName: null,
   progressExercise: null,
   statsProgressExercise: null,
   bodyWeightLogs: [],
+  showBodyExtras: null, // null: open only if the latest entry has body fat or muscle
   showWelcome: false,
   onboardingStep: 0,
   showPasteImport: false,
@@ -291,6 +300,7 @@ const state = {
   toastMessage: null,
   toastTimerId: null,
   unit: localStorage.getItem(UNIT_KEY) === 'lb' ? 'lb' : 'kg',
+  trackRir: localStorage.getItem(RIR_KEY) === '1',
 };
 
 // ===== CATALOG =====
@@ -402,6 +412,7 @@ async function getPlanFromDb() {
 }
 
 async function savePlanToDb(days) {
+  normalizeSupersets(days);
   if (!state.storageReady) {
     localStorage.setItem('workout-logger-plan-v1', JSON.stringify(days));
     return;
@@ -495,21 +506,43 @@ function deleteCustomExercise(name) {
   render();
 }
 
+// One entry, with body fat (%) and muscle (kg) only when they are sensible.
+function bodyWeightEntry(date, kg, fatPct, muscleKg) {
+  const entry = { date, kg };
+  if (typeof fatPct === 'number' && fatPct >= 0 && fatPct <= 75) entry.fatPct = fatPct;
+  if (typeof muscleKg === 'number' && muscleKg > 0 && muscleKg < kg) entry.muscleKg = muscleKg;
+  return entry;
+}
+
+function bodyExtrasOpen() {
+  const latest = state.bodyWeightLogs[0];
+  return state.showBodyExtras ?? (latest?.fatPct != null || latest?.muscleKg != null);
+}
+
 function logBodyWeight() {
-  const entered = parseFloat(state.form.bodyWeightKg);
+  const today = localDateKey();
+  const existing = state.bodyWeightLogs.find(e => e.date === today);
+  // Number() rather than parseFloat(), which would read "18,5" as 18.
+  const typed = (v) => (v.trim() ? Number(v.trim().replace(',', '.')) : null);
+  const fatPct = typed(state.form.bodyFatPct);
+  const muscle = typed(state.form.bodyMuscle);
+  // Already weighed in today: body fat or muscle can be added without retyping the weight.
+  const keepWeight = existing && !state.form.bodyWeightKg.trim() && (fatPct !== null || muscle !== null);
+  const entered = keepWeight ? kgToDisplay(existing.kg) : parseFloat(state.form.bodyWeightKg.replace(',', '.'));
   const maxBody = state.unit === 'lb' ? 1100 : 500;
   if (isNaN(entered) || entered <= 0 || entered > maxBody) { showError(`Enter a valid weight between 1 and ${maxBody} ${state.unit}.`); return; }
-  const kg = displayToKg(entered);
-  const today = localDateKey();
-  const existingIdx = state.bodyWeightLogs.findIndex(e => e.date === today);
-  if (existingIdx >= 0) {
-    state.bodyWeightLogs[existingIdx] = { date: today, kg };
-  } else {
-    state.bodyWeightLogs.unshift({ date: today, kg });
-    state.bodyWeightLogs.sort((a, b) => b.date.localeCompare(a.date));
-  }
+  if (fatPct !== null && !(fatPct >= 0 && fatPct <= 75)) { showError('Body fat must be between 0 and 75%.'); return; }
+  const kg = keepWeight ? existing.kg : displayToKg(entered);
+  const muscleKg = displayToKg(muscle);
+  if (muscleKg !== null && !(muscleKg > 0 && muscleKg < kg)) { showError('Muscle must be more than 0 and less than your weight.'); return; }
+  // Fields left empty keep what was logged earlier today.
+  const entry = bodyWeightEntry(today, kg, fatPct ?? existing?.fatPct, muscleKg ?? existing?.muscleKg);
+  state.bodyWeightLogs = [entry, ...state.bodyWeightLogs.filter(e => e.date !== today)]
+    .sort((a, b) => b.date.localeCompare(a.date));
   saveBodyWeightLogs();
   state.form.bodyWeightKg = '';
+  state.form.bodyFatPct = '';
+  state.form.bodyMuscle = '';
   render();
 }
 
@@ -764,6 +797,7 @@ function showError(msg) {
 }
 
 function resetLogForm(keepExercise = true) {
+  state.restEdit = null;
   state.form = {
     ...state.form,
     exerciseName: keepExercise ? state.form.exerciseName : '',
@@ -771,9 +805,10 @@ function resetLogForm(keepExercise = true) {
     reps: '',
     setCount: '1',
     note: '',
-    dropEnabled: false,
+    moreOpen: false,
     dropWeightKg: '',
     dropReps: '',
+    rir: null,
   };
 }
 
@@ -785,11 +820,12 @@ function addWorkoutLog() {
   // "Bench Press" once that custom exercise is no longer in the catalog.
   const matchedExercise = catalog.find((c) => normalizeExerciseName(c.name) === normalizeExerciseName(name));
   const exerciseName = matchedExercise ? matchedExercise.name : name;
-  const category = matchedExercise ? matchedExercise.category : 'Small';
 
   const parsedWeight = state.form.weightKg.trim() ? Number(state.form.weightKg) : null;
   const parsedReps = state.form.reps.trim() ? Number(state.form.reps) : null;
-  const parsedSets = state.form.setCount.trim() ? Number(state.form.setCount) : 1;
+  // In a guided workout one press is always one set.
+  const oneSet = !!state.workout && !state.editingLogId;
+  const parsedSets = !oneSet && state.form.setCount.trim() ? Number(state.form.setCount) : 1;
 
   if ((parsedWeight !== null && Number.isNaN(parsedWeight)) || (parsedReps !== null && Number.isNaN(parsedReps))) {
     showError('Weight and reps must be valid numbers.'); return;
@@ -804,8 +840,8 @@ function addWorkoutLog() {
     showError('Sets must be a whole number between 1 and 20.'); return;
   }
 
-  const parsedDropWeight = state.form.dropEnabled && state.form.dropWeightKg.trim() ? Number(state.form.dropWeightKg) : null;
-  const parsedDropReps = state.form.dropEnabled && state.form.dropReps.trim() ? Number(state.form.dropReps) : null;
+  const parsedDropWeight = state.form.dropWeightKg.trim() ? Number(state.form.dropWeightKg) : null;
+  const parsedDropReps = state.form.dropReps.trim() ? Number(state.form.dropReps) : null;
   if (parsedDropWeight !== null && (Number.isNaN(parsedDropWeight) || parsedDropWeight < 0 || parsedDropWeight > maxWeightInput())) {
     showError(`Drop weight must be between 0 and ${maxWeightInput()} ${state.unit}.`); return;
   }
@@ -819,17 +855,16 @@ function addWorkoutLog() {
   if (state.editingLogId) {
     state.logs = state.logs.map(l => {
       if (l.id !== state.editingLogId) return l;
-      return { ...l, exercise_name: exerciseName, weight_kg: weightKgVal, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: dropWeightKgVal, drop_reps: parsedDropReps };
+      return { ...l, exercise_name: exerciseName, weight_kg: weightKgVal, reps: parsedReps, set_count: parsedSets, note: state.form.note.trim() || null, drop_weight_kg: dropWeightKgVal, drop_reps: parsedDropReps, rir: state.form.rir };
     });
-    state.editingLogId = null;
     saveLogs().catch(err => console.error('Failed to save edit', err));
-    resetLogForm(false);
-    if (state.workout) goToWorkoutExercise(state.workout.index);
-    state.activeTab = TAB.history;
+    leaveEdit();
     render();
     return;
   }
 
+  // Read before the set is recorded: that moves the workout on to the next set.
+  const rest = restFor(exerciseName, workoutSetNumber(exerciseName));
   const isPR = isNewPersonalBest(exerciseName, weightKgVal, parsedReps);
   const logId = generateId();
   state.logs.unshift({
@@ -841,19 +876,21 @@ function addWorkoutLog() {
     note: state.form.note.trim() || null,
     drop_weight_kg: dropWeightKgVal,
     drop_reps: parsedDropReps,
+    rir: state.form.rir,
     logged_at: new Date().toISOString(),
     pr: isPR,
   });
   saveLogs().catch((err) => console.error('Failed to persist workout log', err));
-  state.form.exerciseName = exerciseName;
-  resetLogForm(true);
+  // Stay here with the same numbers filled in, ready for the next set.
+  resetLogForm(false);
+  loadLastUsed(exerciseName);
+  let restNow = true;
   if (state.workout) {
-    recordWorkoutSet(exerciseName, logId);
+    restNow = restStartsAfter(recordWorkoutSet(exerciseName, logId));
     if (!nextWorkoutIndex()) { finishWorkout(); return; }
-  } else {
-    state.activeTab = TAB.history;
   }
-  startRestTimer(category === 'Big');
+  if (restNow) startRestTimer(rest);
+  else stopRestTimer(); // the rest before this round may still be counting
   render();
 }
 
@@ -911,35 +948,213 @@ function goToWorkoutExercise(index) {
   resetLogForm(false);
   state.form.exerciseName = ex.name;
   const last = state.logs.find(l => l.exercise_name === ex.name);
-  if (last?.weight_kg != null) state.form.weightKg = String(kgToDisplay(last.weight_kg));
-  const reps = last && ex.logIds.includes(last.id) ? last.reps : ex.repMax;
+  const started = last && ex.logIds.includes(last.id);
+  // First set: start from the suggestion shown on screen. After that, repeat the last set.
+  const target = started ? null : suggestTarget(ex);
+  const weightKg = target?.weightKg ?? last?.weight_kg;
+  if (weightKg != null) state.form.weightKg = String(kgToDisplay(weightKg));
+  const reps = started ? last.reps : target?.reps ?? ex.repMax;
   state.form.reps = reps != null ? String(reps) : '';
   saveWorkout();
 }
 
-// Credit a set to the workout, then load whatever comes next. A set of an exercise
-// that isn't in the plan is still logged, it just doesn't move the workout on.
-function recordWorkoutSet(exerciseName, logId) {
+// Where a set of this exercise counts in the workout, or -1 if it isn't in the plan.
+function workoutIndexFor(exerciseName) {
   const { exercises, index } = state.workout;
   const same = (ex) => normalizeExerciseName(ex.name) === normalizeExerciseName(exerciseName);
-  const at = same(exercises[index]) ? index : exercises.findIndex(same);
-  if (at >= 0) {
-    exercises[at].logIds.push(logId);
-    state.workout.index = at;
-  }
+  return same(exercises[index]) ? index : exercises.findIndex(same);
+}
+
+// The plan exercise the next logged set counts towards, or null.
+function targetWorkoutExercise() {
+  if (!state.workout || state.editingLogId) return null;
+  return state.workout.exercises[workoutIndexFor(state.form.exerciseName)] || null;
+}
+
+// Credit a set to the workout, then load whatever comes next. A set of an exercise
+// that isn't in the plan is still logged, but the workout stays where it was.
+// Returns the plan position the set counted for, or -1.
+function recordWorkoutSet(exerciseName, logId) {
+  const at = workoutIndexFor(exerciseName);
+  if (at < 0) return -1;
+  state.workout.exercises[at].logIds.push(logId);
+  state.workout.index = at;
   const next = nextWorkoutIndex();
   goToWorkoutExercise(next ? next.index : state.workout.index);
+  return at;
 }
 
 // The current exercise until its sets are done, then the next unfinished one,
 // wrapping round to any that were skipped. Null when everything is done.
+// A superset counts as one stop: its exercises take turns until all are done.
 function nextWorkoutIndex() {
   const { exercises, index } = state.workout;
+  const done = exercises.map(workoutSetsDone);
   for (let i = 0; i < exercises.length; i++) {
-    const at = (index + i) % exercises.length;
-    if (workoutSetsDone(exercises[at]) < exercises[at].sets) return { index: at };
+    const at = supersetTurn(exercises, done, (index + i) % exercises.length);
+    if (at >= 0) return { index: at };
   }
   return null;
+}
+
+// ===== SUPERSETS =====
+// `superset: true` on a plan exercise means "back to back with the next one", so
+// a run of them plus the exercise after it is one group.
+
+function supersetRange(exercises, index) {
+  const linked = (i) => exercises[i]?.superset === true && i < exercises.length - 1;
+  let start = index;
+  let end = index;
+  while (linked(start - 1)) start--;
+  while (linked(end)) end++;
+  return { start, end };
+}
+
+// Whose turn it is in the group around `index`: the unfinished exercise with the
+// fewest sets done, earliest first. -1 when the whole group is done. A normal
+// exercise is a group of one.
+function supersetTurn(exercises, done, index) {
+  const { start, end } = supersetRange(exercises, index);
+  let turn = -1;
+  for (let i = start; i <= end; i++) {
+    if (done[i] < exercises[i].sets && (turn < 0 || done[i] < done[turn])) turn = i;
+  }
+  return turn;
+}
+
+// After a set of `index` (already counted in `done`): the exercise that still owes
+// a set in the same round, or -1 when the round is over and it is time to rest.
+function supersetPartner(exercises, done, index) {
+  const turn = supersetTurn(exercises, done, index);
+  return turn >= 0 && turn !== index && done[turn] < done[index] ? turn : -1;
+}
+
+function restStartsAfter(index) {
+  if (index < 0) return true;
+  const { exercises } = state.workout;
+  return supersetPartner(exercises, exercises.map(workoutSetsDone), index) < 0;
+}
+
+// Whether a rest starts after the set about to be logged: not in the middle of a
+// superset round, and not after the last set of the workout.
+function restFollowsNextSet() {
+  const at = state.workout ? workoutIndexFor(state.form.exerciseName) : -1;
+  if (at < 0) return true;
+  const { exercises } = state.workout;
+  const done = exercises.map(workoutSetsDone);
+  done[at] += 1;
+  return supersetPartner(exercises, done, at) < 0 && exercises.some((ex, i) => done[i] < ex.sets);
+}
+
+// The last exercise of a day has nothing after it to link to.
+function normalizeSupersets(days) {
+  for (const { exercises } of days) {
+    if (exercises.length > 0) delete exercises[exercises.length - 1].superset;
+  }
+}
+
+function toggleSuperset(dayIndex, exIndex) {
+  const ex = state.plan[dayIndex]?.exercises[exIndex];
+  if (!ex) return;
+  if (ex.superset) delete ex.superset;
+  else ex.superset = true;
+  render();
+}
+
+// Wrap each superset in a labelled outline. Used around the items of any list
+// that is drawn in plan order.
+function supersetOpen(exercises, index) {
+  const { start, end } = supersetRange(exercises, index);
+  return end > start && index === start ? '<div class="superset-group"><div class="superset-tag">Superset</div>' : '';
+}
+
+function supersetClose(exercises, index) {
+  const { start, end } = supersetRange(exercises, index);
+  return end > start && index === end ? '</div>' : '';
+}
+
+function renderSupersetLink(day, dayIndex, exIndex) {
+  const next = day.exercises[exIndex + 1];
+  if (!next) return '';
+  const { name, superset } = day.exercises[exIndex];
+  return `
+          <button class="superset-link${superset ? ' active' : ''}" data-action="toggle-superset" data-day-index="${dayIndex}" data-ex-index="${exIndex}"
+                  aria-pressed="${!!superset}" aria-label="Superset ${escapeHtml(name)} with ${escapeHtml(next.name)}">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+            ${superset ? 'Superset. Tap to unlink' : 'Superset with next'}
+          </button>`;
+}
+
+// What to do after the set on screen, for exercises in a superset only.
+function renderSupersetNext() {
+  const { exercises, index } = state.workout;
+  const { start, end } = supersetRange(exercises, index);
+  if (start === end || state.form.exerciseName !== exercises[index].name) return '';
+  const done = exercises.map(workoutSetsDone);
+  done[index] += 1;
+  const partner = supersetPartner(exercises, done, index);
+  const turn = supersetTurn(exercises, done, index);
+  if (turn < 0) return '';
+  const text = partner >= 0 ? `Then ${exercises[partner].name}, no rest`
+    : turn === index ? 'Then rest' : `Then rest, and back to ${exercises[turn].name}`;
+  return `<div class="superset-next">${escapeHtml(text)}</div>`;
+}
+
+// ===== EFFORT (RIR) =====
+// Reps in reserve: how many more reps the user could have done. Optional, and
+// never used in any calculation. 4 means "4 or more".
+
+function fmtRir(rir) {
+  return `${rir === 4 ? '4+' : rir} RIR`;
+}
+
+function readRir(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 10 ? value : null;
+}
+
+function toggleTrackRir() {
+  state.trackRir = !state.trackRir;
+  localStorage.setItem(RIR_KEY, state.trackRir ? '1' : '0');
+  // Never save a value from a row that is no longer on screen.
+  if (!state.trackRir && !state.editingLogId) state.form.rir = null;
+  render();
+}
+
+function setRir(value) {
+  state.form.rir = value === Math.min(4, state.form.rir ?? -1) ? null : value;
+  render();
+}
+
+function renderRirRow() {
+  const edited = state.editingLogId && state.logs.find(l => l.id === state.editingLogId);
+  if (!state.trackRir && edited?.rir == null) return '';
+  const { rir } = state.form;
+  return `
+        <div class="input-row rir-row">
+          <span class="input-row-label">Reps left</span>
+          <div class="rir-choices" role="group" aria-label="Reps in reserve: how many more you could have done">
+            ${[0, 1, 2, 3, 4].map(n => {
+              const on = rir != null && Math.min(4, rir) === n;
+              return `<button class="rir-btn${on ? ' active' : ''}" data-action="set-rir" data-rir="${n}" aria-pressed="${on}">${n === 4 ? '4+' : n}</button>`;
+            }).join('')}
+          </div>
+        </div>`;
+}
+
+function renderRirSetting() {
+  return `
+      <div class="stats-section-block">
+        <div class="stats-section-label">Effort</div>
+        <div class="day-card rest-settings">
+          <div class="rest-setting rir-setting">
+            <div>
+              <div class="rest-setting-label">Track effort (RIR)</div>
+              <div class="rir-help">How many more reps you could have done. 0 means none left.</div>
+            </div>
+            <button class="rir-toggle${state.trackRir ? ' active' : ''}" data-action="toggle-rir" aria-pressed="${state.trackRir}" aria-label="Track effort (RIR)">${state.trackRir ? 'On' : 'Off'}</button>
+          </div>
+        </div>
+      </div>`;
 }
 
 function finishWorkout() {
@@ -964,26 +1179,182 @@ function renderWorkoutCard() {
   const w = state.workout;
   const ex = w.exercises[w.index];
   const done = workoutSetsDone(ex);
-  const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
   return `
     <div class="workout-card">
       <div class="workout-head">
         <div>
           <div class="workout-kicker">${escapeHtml(w.title)} · exercise ${w.index + 1} of ${w.exercises.length}</div>
           <div class="workout-now">${escapeHtml(ex.name)}</div>
-          <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`} · aim for ${reps} reps</div>
+          <div class="workout-target">${done >= ex.sets ? `All ${ex.sets} sets done` : `Set ${done + 1} of ${ex.sets}`}</div>
+          ${renderSupersetNext()}
         </div>
         <button class="workout-finish-btn" data-action="finish-workout">Finish</button>
       </div>
       <div class="workout-steps">
         ${w.exercises.map((e, i) => {
           const n = workoutSetsDone(e);
-          return `<button class="workout-step${i === w.index ? ' current' : ''}${n >= e.sets ? ' done' : ''}" data-action="workout-goto" data-index="${i}">${escapeHtml(e.name)} <b>${n >= e.sets ? '✓' : `${n}/${e.sets}`}</b></button>`;
+          return `${supersetOpen(w.exercises, i)}<button class="workout-step${i === w.index ? ' current' : ''}${n >= e.sets ? ' done' : ''}" data-action="workout-goto" data-index="${i}">${escapeHtml(e.name)} <b>${n >= e.sets ? '✓' : `${n}/${e.sets}`}</b></button>${supersetClose(w.exercises, i)}`;
         }).join('')}
         ${state.form.exerciseName === ex.name ? '<button class="workout-step" data-action="open-picker">+ Other</button>' : ''}
       </div>
     </div>`;
 }
+
+// ===== SUGGESTED WEIGHT AND WARM-UPS =====
+// Double progression: add reps until every planned set reaches the top of the range,
+// then add a little weight and start again from the bottom of it. All of this works in
+// the unit on screen, so lb users are never offered a converted kg number.
+
+function getEquipment(name) {
+  return catalog.find(c => normalizeExerciseName(c.name) === normalizeExerciseName(name))?.equipment;
+}
+
+// Smallest jump most gyms can load. Kg dumbbells go up in 1s when light, and in
+// 2s or 2.5s after that depending on the gym, so follow the weight being used.
+function weightStep(equipment, weight) {
+  if (state.unit === 'lb') return 5;
+  if (equipment === 'Dumbbell') {
+    if (weight < 10 && weight % 1 === 0) return 1;
+    if (weight % 2.5 !== 0 && weight % 2 === 0) return 2;
+  }
+  return 2.5;
+}
+
+function roundToStep(weight, step) {
+  return Math.ceil(weight / step - 0.5 - 1e-9) * step;
+}
+
+// What to aim for, from the last day this exercise was trained before this workout.
+// weightKg is null when no weight was used. Null when there is nothing to go on.
+function suggestTarget(ex) {
+  const running = new Set((state.workout?.exercises || []).flatMap(e => e.logIds));
+  const name = normalizeExerciseName(ex.name);
+  const past = state.logs.filter(l => l.reps != null && !running.has(l.id) && normalizeExerciseName(l.exercise_name) === name);
+  if (past.length === 0) return null;
+  const day = localDateKey(new Date(past[0].logged_at));
+  // One item per set, oldest first. The drop part of a drop set is left out.
+  const all = past.filter(l => localDateKey(new Date(l.logged_at)) === day).reverse()
+    .flatMap(l => Array(l.set_count || 1).fill({ weight: kgToDisplay(l.weight_kg) || 0, reps: l.reps }));
+
+  const lo = Math.min(ex.repMin, ex.repMax);
+  const hi = Math.max(ex.repMin, ex.repMax);
+  const wellShort = (set) => set.reps <= lo - 2;
+  let sets = all;
+  let weight;
+  // Judge the heaviest weight, but skip past a heavy single done on top of normal sets.
+  for (;;) {
+    weight = Math.max(...sets.map(s => s.weight));
+    const top = sets.filter(s => s.weight === weight);
+    if (top.length === sets.length || !top.every(wellShort) || top.length * 2 >= sets.length) { sets = top; break; }
+    sets = sets.filter(s => s.weight < weight);
+  }
+
+  const equipment = getEquipment(ex.name);
+  const step = weightStep(equipment, weight);
+  const result = (value, reps, reason) => ({ weightKg: value > 0 ? displayToKg(value) : null, reps, reason });
+
+  if (sets.filter(s => s.reps >= hi).length >= ex.sets) {
+    const hit = `You hit ${hi} on ${sets.every(s => s.reps >= hi) ? 'every set' : `${ex.sets} sets`} last time`;
+    if (weight === 0) return result(0, hi, `${hit}. If it feels easy, do a few more or add weight.`);
+    const heavier = roundToStep(weight + step, step);
+    if (heavier <= maxWeightInput()) return result(heavier, lo, `${hit}, so try a little more weight.`);
+  }
+
+  if (weight > 0 && sets.filter(wellShort).length * 2 > sets.length) {
+    const bar = Number(BAR_OPTIONS[state.unit][0]);
+    let lighter = roundToStep(weight - Math.max(step, weight * 0.05), step);
+    if (equipment === 'Barbell' && weight >= bar) lighter = Math.max(lighter, bar);
+    if (lighter > 0 && lighter < weight) return result(lighter, lo, `Most sets were under ${lo} last time, so try a little less weight.`);
+  }
+
+  // Keep a weight that can be loaded as it is; tidy one logged in the other unit.
+  const same = weight % 1 === 0 || weight % 1.25 === 0 ? weight : Math.max(step, roundToStep(weight, step));
+  const best = Math.max(...sets.map(s => s.reps));
+  const list = sets.every(s => s.reps === best) ? `${sets.length} set${sets.length === 1 ? '' : 's'} of ${best}` : `${sets.map(s => s.reps).join(', ')} reps`;
+  const goal = `${ex.sets === 1 ? 'your set reaches' : `all ${ex.sets} sets reach`} ${hi}`;
+  return result(same, Math.min(hi, Math.max(lo, best + 1)), `Last time${sets.length < all.length ? ' at this weight' : ''}: ${list}. ${weight > 0 ? `Add weight once ${goal}.` : `Build up until ${goal}.`}`);
+}
+
+// The workout exercise on screen, or null when editing or logging something else.
+function shownWorkoutExercise() {
+  const ex = state.editingLogId ? null : state.workout?.exercises[state.workout.index];
+  return ex && ex.name === state.form.exerciseName ? ex : null;
+}
+
+// Why this weight. Only before the first set, to keep the screen short after that.
+function renderSuggestionReason() {
+  const ex = shownWorkoutExercise();
+  const target = ex && workoutSetsDone(ex) === 0 ? suggestTarget(ex) : null;
+  return target ? `<div class="suggestion-reason">${escapeHtml(target.reason)}</div>` : '';
+}
+
+// Warm-up sets for a working weight in the unit on screen, lightest first.
+function warmupSteps(weight, equipment) {
+  if (!(weight > 0) || weight > maxWeightInput()) return [];
+  const bar = Number(BAR_OPTIONS[state.unit][0]);
+  const step = weightStep(equipment, weight);
+  const lightest = equipment === 'Barbell' ? bar : step;
+  const plan = weight < bar * 2 ? [[0.5, 8], [0.75, 4]] : [[0.4, 8], [0.6, 5], [0.8, 3]];
+  if (equipment === 'Barbell' && weight >= bar * 4) plan.unshift([0, 10]); // empty bar first
+  const steps = [];
+  for (const [part, reps] of plan) {
+    const w = Math.max(lightest, roundToStep(weight * part, step));
+    if (w < weight && w > (steps[steps.length - 1]?.weight ?? 0)) steps.push({ weight: w, reps });
+  }
+  return steps;
+}
+
+// Always leaves its container on the page, so typing a weight can fill it in
+// without redrawing the input that has the focus.
+function renderWarmups() {
+  return `<div id="warmups">${renderWarmupSteps()}</div>`;
+}
+
+function renderWarmupSteps() {
+  const ex = shownWorkoutExercise();
+  if (!ex || workoutSetsDone(ex) > 0 || (ex.category ?? getCatalogCategory(ex.name)) !== 'Big') return '';
+  const equipment = getEquipment(ex.name);
+  if (equipment === 'Bodyweight' || equipment === 'Other') return '';
+  const steps = warmupSteps(Number(state.form.weightKg), equipment);
+  if (steps.length === 0) return '';
+  const ticked = ex.warmupsDone || [];
+  const done = steps.filter(s => ticked.includes(s.reps)).length;
+  return `
+    <div class="warmup-card">
+      <button class="warmup-toggle" data-action="toggle-warmups" aria-expanded="${!!ex.warmupsOpen}">
+        <span>Warm-up</span>
+        <span class="warmup-count">${done > 0 ? `${done} of ${steps.length} done` : `${steps.length} light set${steps.length === 1 ? '' : 's'}`}</span>
+        <svg class="picker-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      ${ex.warmupsOpen ? `
+      ${steps.map(s => {
+        const on = ticked.includes(s.reps);
+        return `<button class="warmup-step${on ? ' done' : ''}" role="checkbox" aria-checked="${on}" data-action="tick-warmup" data-reps="${s.reps}"><span class="warmup-box" aria-hidden="true">${on ? '✓' : ''}</span>${s.weight} ${state.unit} × ${s.reps} reps</button>`;
+      }).join('')}
+      <div class="warmup-note">Based on the weight below. Not saved to your history.</div>` : ''}
+    </div>`;
+}
+
+function toggleWarmups() {
+  const ex = shownWorkoutExercise();
+  if (!ex) return;
+  ex.warmupsOpen = !ex.warmupsOpen;
+  saveWorkout();
+  render();
+}
+
+// Ticks are kept by rep count: it is different for every step and, unlike the
+// weight, stays the same when the working weight changes.
+function tickWarmup(reps) {
+  const ex = shownWorkoutExercise();
+  if (!ex) return;
+  const ticked = ex.warmupsDone || [];
+  ex.warmupsDone = ticked.includes(reps) ? ticked.filter(r => r !== reps) : [...ticked, reps];
+  saveWorkout();
+  render();
+}
+
+// ===== PLAN AND LOG ACTIONS =====
 
 function applyPlanTemplate(id) {
   const template = PLAN_TEMPLATES.find(t => t.id === id);
@@ -1000,24 +1371,44 @@ function applyPlanTemplate(id) {
 function startEditLog(id) {
   const entry = state.logs.find(l => l.id === id);
   if (!entry) return;
+  // Opened from the Log screen: come back to the same exercise afterwards.
+  if (!state.editingLogId) state.editReturnName = state.activeTab === TAB.log ? state.form.exerciseName : null;
   state.editingLogId = id;
   state.form.exerciseName = entry.exercise_name;
   state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
   state.form.note = entry.note || '';
-  state.form.dropEnabled = !!(entry.drop_weight_kg != null || entry.drop_reps != null);
+  state.form.moreOpen = entry.drop_weight_kg != null || entry.drop_reps != null || !!entry.note;
   state.form.dropWeightKg = entry.drop_weight_kg != null ? String(kgToDisplay(entry.drop_weight_kg)) : '';
   state.form.dropReps = entry.drop_reps != null ? String(entry.drop_reps) : '';
+  state.form.rir = entry.rir ?? null;
   state.activeTab = TAB.log;
   render();
 }
 
-function cancelEditLog() {
+// Back to the running workout or the exercise being logged, otherwise to History.
+function leaveEdit() {
+  const name = state.editReturnName;
   state.editingLogId = null;
+  state.editReturnName = null;
   resetLogForm(false);
-  if (state.workout) goToWorkoutExercise(state.workout.index);
+  state.activeTab = state.workout || name ? TAB.log : TAB.history;
+  if (state.workout && (!name || workoutIndexFor(name) >= 0)) goToWorkoutExercise(state.workout.index);
+  else if (name) loadLastUsed(name);
+}
+
+function cancelEditLog() {
+  leaveEdit();
   render();
+}
+
+// Select an exercise with the weight and reps of its latest set.
+function loadLastUsed(name) {
+  const last = state.logs.find(l => l.exercise_name === name);
+  state.form.exerciseName = name;
+  state.form.weightKg = last?.weight_kg != null ? String(kgToDisplay(last.weight_kg)) : '';
+  state.form.reps = last?.reps != null ? String(last.reps) : '';
 }
 
 function deleteLog(id) {
@@ -1027,6 +1418,11 @@ function deleteLog(id) {
   state.undoEntry = entry;
   state.logs = state.logs.filter((item) => item.id !== id);
   saveLogs().catch((err) => console.error('Failed to persist delete', err));
+  if (state.editingLogId === id) {
+    const tab = state.activeTab;
+    leaveEdit();
+    if (tab === TAB.history) state.activeTab = tab;
+  }
   render();
   state.undoTimerId = setTimeout(() => { state.undoEntry = null; state.undoTimerId = null; render(); }, 5000);
 }
@@ -1045,11 +1441,14 @@ function undoDelete() {
 function quickLogEntry(id) {
   const entry = state.logs.find((l) => l.id === id);
   if (!entry) return;
+  state.editingLogId = null;
+  resetLogForm(false);
   state.form.exerciseName = entry.exercise_name;
+  if (state.workout && workoutIndexFor(entry.exercise_name) >= 0) goToWorkoutExercise(workoutIndexFor(entry.exercise_name));
   state.form.weightKg = entry.weight_kg != null ? String(kgToDisplay(entry.weight_kg)) : '';
   state.form.reps = entry.reps != null ? String(entry.reps) : '';
   state.form.setCount = entry.set_count != null ? String(entry.set_count) : '1';
-  state.form.note = '';
+  state.form.rir = state.trackRir ? entry.rir ?? null : null;
   state.activeTab = TAB.log;
   render();
 }
@@ -1173,7 +1572,7 @@ function exportLogsAsJson() {
   if (state.logs.length === 0 && state.bodyWeightLogs.length === 0 && state.plan.length === 0 && state.customExercises.length === 0) { showError('No data to export yet.'); return; }
   state.showExportMenu = false;
   showToast('Downloading JSON backup…');
-  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs, plan: state.plan, customExercises: state.customExercises };
+  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs, plan: state.plan, customExercises: state.customExercises, restMemory: state.restMemory };
   downloadFile(JSON.stringify(payload, null, 2), 'application/json', 'json');
 }
 
@@ -1216,6 +1615,7 @@ function exportLogsAsText() {
     if (log.drop_weight_kg != null || log.drop_reps != null) {
       extras.push(`drop ${log.drop_weight_kg ?? '–'}kg × ${log.drop_reps ?? '–'}`);
     }
+    if (log.rir != null) extras.push(fmtRir(log.rir));
     if (log.note) extras.push(log.note);
     if (extras.length) line += `   # ${extras.join(' · ')}`;
     lines.push(line);
@@ -1244,9 +1644,11 @@ function readBackupExtras(parsed) {
       title: typeof day.title === 'string' ? day.title.slice(0, 200) : `Day ${i + 1}`,
       exercises: day.exercises.filter(ex => isName(ex?.name)).slice(0, 100).map(ex => ({
         name: ex.name, sets: int(ex.sets, 3, 20), repMin: int(ex.repMin, 8, 999), repMax: int(ex.repMax, 12, 999), category: cat(ex.category),
+        ...(isRestSeconds(ex.restSec) ? { restSec: ex.restSec } : {}),
+        ...(ex.superset === true ? { superset: true } : {}),
       })),
     }));
-  return { plan, customExercises };
+  return { plan, customExercises, restMemory: readRestMemory(parsed.restMemory) };
 }
 
 function importLogsFromJson() {
@@ -1292,12 +1694,14 @@ function importLogsFromJson() {
         if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
         return true;
       });
-      const { plan, customExercises } = readBackupExtras(parsed);
+      const { plan, customExercises, restMemory } = readBackupExtras(parsed);
       const newCustom = customExercises.filter(ex => !catalog.some(c => c.name.toLowerCase() === ex.name.toLowerCase()));
       // Never overwrite a plan the user already has.
       const restorePlan = plan.length > 0 && state.plan.length === 0;
       const hasBodyWeight = Array.isArray(parsed.bodyWeightLogs) && parsed.bodyWeightLogs.length > 0;
-      const hasExtras = hasBodyWeight || restorePlan || newCustom.length > 0;
+      // Rest times already remembered on this phone are newer, so they stay.
+      const newRest = Object.entries(restMemory).filter(([key]) => !(key in state.restMemory));
+      const hasExtras = hasBodyWeight || restorePlan || newCustom.length > 0 || newRest.length > 0;
       if (valid.length === 0 && !hasExtras) { showError('Nothing new to import from that backup file.'); return; }
       const existingIds = new Set(state.logs.map((l) => l.id));
       const seenIds = new Set();
@@ -1316,6 +1720,7 @@ function importLogsFromJson() {
           note: typeof row.note === 'string' ? row.note.slice(0, 500) : null,
           drop_weight_kg: Number.isFinite(row.drop_weight_kg) && row.drop_weight_kg >= 0 && row.drop_weight_kg <= 1000 ? row.drop_weight_kg : null,
           drop_reps: Number.isInteger(row.drop_reps) && row.drop_reps >= 1 && row.drop_reps <= 999 ? row.drop_reps : null,
+          rir: readRir(row.rir),
           logged_at: row.logged_at,
           pr: row.pr === true,
         }));
@@ -1329,7 +1734,12 @@ function importLogsFromJson() {
           /^\d{4}-\d{2}-\d{2}$/.test(r?.date) && typeof r.kg === 'number' && Number.isFinite(r.kg) && r.kg > 0 && r.kg < 500
         );
         const bwMap = new Map(state.bodyWeightLogs.map(r => [r.date, r]));
-        for (const r of validBW) bwMap.set(r.date, r);
+        for (const r of validBW) {
+          // A backup from before body fat and muscle existed must not wipe them.
+          const mine = bwMap.get(r.date);
+          const own = bodyWeightEntry(r.date, r.kg, r.fatPct, r.muscleKg);
+          bwMap.set(r.date, bodyWeightEntry(r.date, r.kg, own.fatPct ?? mine?.fatPct, own.muscleKg ?? mine?.muscleKg));
+        }
         state.bodyWeightLogs = [...bwMap.values()].sort((a, b) => b.date.localeCompare(a.date));
         saveBodyWeightLogs();
       }
@@ -1338,6 +1748,10 @@ function importLogsFromJson() {
         state.customExercises.push(...newCustom);
         saveCustomExercises();
         rebuildCatalog();
+      }
+      if (newRest.length > 0) {
+        for (const [key, saved] of newRest) state.restMemory[key] = saved;
+        saveRestMemory();
       }
       if (restorePlan) {
         state.plan = plan;
@@ -1411,11 +1825,15 @@ function importPlanFromPaste() {
 function saveSessionAsPlanDay(dateKey) {
   const session = getGroupedSessions().find(s => s.dateKey === dateKey);
   if (!session) return;
-  const seen = new Set();
   const exercises = [];
   for (const entry of session.entries) {
-    if (seen.has(entry.exercise_name)) continue;
-    seen.add(entry.exercise_name);
+    // Sets are usually logged one by one: add them up into one plan exercise.
+    const seen = exercises.find(ex => ex.name === entry.exercise_name);
+    if (seen) {
+      seen.sets = Math.min(20, seen.sets + (entry.set_count || 1));
+      if (entry.reps) { seen.repMin = Math.min(seen.repMin, entry.reps); seen.repMax = Math.max(seen.repMax, entry.reps); }
+      continue;
+    }
     const match = catalog.find(c => c.name === entry.exercise_name);
     const sets = entry.set_count || 1;
     const reps = entry.reps || 8;
@@ -1459,7 +1877,10 @@ function addExerciseToPlanDay(dayIndex, exerciseName) {
 }
 
 function removeExerciseFromDay(dayIndex, exIndex) {
-  state.plan[dayIndex].exercises.splice(exIndex, 1);
+  const { exercises } = state.plan[dayIndex];
+  const [removed] = exercises.splice(exIndex, 1);
+  // The end of a superset is gone: don't link the one before to a new neighbour.
+  if (!removed?.superset && exercises[exIndex - 1]) delete exercises[exIndex - 1].superset;
   render();
 }
 
@@ -1484,6 +1905,180 @@ function adjustRestTime(kind, delta) {
   state.rest[kind] = Math.min(REST_MAX, Math.max(0, state.rest[kind] + delta));
   localStorage.setItem(REST_KEY, JSON.stringify(state.rest));
   render();
+}
+
+function isRestSeconds(v) {
+  return Number.isInteger(v) && v >= 0 && v <= REST_MAX;
+}
+
+function clampRest(seconds) {
+  return Math.min(REST_MAX, Math.max(0, seconds));
+}
+
+// --- Rest per exercise. What the user last chose for an exercise is remembered as
+// { all: seconds, sets: { 3: seconds } }, both optional, under its normalized name.
+
+function restKey(name) {
+  // Names without any a-z or 0-9 would all normalize to the same empty key.
+  return normalizeExerciseName(name) || String(name || '').trim().toLowerCase();
+}
+
+// Validates remembered rest times from storage or a backup. No prototype, so an
+// exercise called "Constructor" doesn't find something that was never saved.
+function readRestMemory(raw) {
+  const memory = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return memory;
+  for (const [key, saved] of Object.entries(raw).slice(0, 2000)) {
+    if (!key || key.length > 200 || !saved || typeof saved !== 'object') continue;
+    const sets = Object.entries(saved.sets || {}).filter(([n, v]) => /^[1-9]\d?$/.test(n) && isRestSeconds(v));
+    const entry = {};
+    if (isRestSeconds(saved.all)) entry.all = saved.all;
+    if (sets.length > 0) entry.sets = Object.fromEntries(sets);
+    if (Object.keys(entry).length > 0) memory[key] = entry;
+  }
+  return memory;
+}
+
+function loadRestMemory() {
+  try { return readRestMemory(JSON.parse(localStorage.getItem(REST_MEMORY_KEY))); } catch { return readRestMemory(null); }
+}
+
+function saveRestMemory() {
+  localStorage.setItem(REST_MEMORY_KEY, JSON.stringify(state.restMemory));
+}
+
+function restKind(name) {
+  const match = catalog.find(c => restKey(c.name) === restKey(name));
+  return match?.category === 'Big' ? 'big' : 'small';
+}
+
+// The exercise as it stands in the running workout, if it is part of it.
+function workoutExercise(name) {
+  if (!state.workout) return null;
+  const { exercises, index } = state.workout;
+  const same = (ex) => restKey(ex.name) === restKey(name);
+  return same(exercises[index]) ? exercises[index] : exercises.find(same) ?? null;
+}
+
+// The set about to be logged (1, 2, ...), or null outside a guided workout.
+function workoutSetNumber(name) {
+  const ex = workoutExercise(name);
+  return ex ? workoutSetsDone(ex) + 1 : null;
+}
+
+// Seconds of rest after a set: what was used last time for that set, else for that
+// exercise, else the plan, else the Stats setting. 0 = no timer.
+function restFor(exerciseName, setNumber, planned = workoutExercise(exerciseName)?.restSec) {
+  const saved = state.restMemory[restKey(exerciseName)];
+  return saved?.sets?.[setNumber] ?? saved?.all
+    ?? (isRestSeconds(planned) ? planned : state.rest[restKind(exerciseName)]);
+}
+
+// setNumber: change that set only. Otherwise the whole exercise, where keepSets
+// leaves sets with their own rest alone.
+function rememberRest(name, seconds, setNumber, keepSets) {
+  const key = restKey(name);
+  const saved = state.restMemory[key];
+  // Back at the Stats value: forget it, so later changes in Stats apply again.
+  // Not when a plan day sets its own rest, which would then win over this choice.
+  const inPlan = state.plan.some(day => day.exercises.some(ex => restKey(ex.name) === key && isRestSeconds(ex.restSec)));
+  const usual = inPlan ? undefined : state.rest[restKind(name)];
+  let all = saved?.all;
+  const sets = setNumber || keepSets ? { ...saved?.sets } : {};
+  if (setNumber) {
+    if (seconds === (all ?? usual)) delete sets[setNumber]; else sets[setNumber] = seconds;
+  } else {
+    all = seconds === usual ? undefined : seconds;
+  }
+  setRestMemory(key, { all, sets });
+}
+
+function setRestMemory(key, saved) {
+  // Through the validator, which also drops an entry with nothing left in it.
+  const entry = readRestMemory({ [key]: saved })[key];
+  if (entry) state.restMemory[key] = entry; else delete state.restMemory[key];
+  saveRestMemory();
+}
+
+// The rest change being made on the log screen. `before` is what was remembered
+// until then, so switching between all sets and this set only leaves no trace.
+function currentRestEdit() {
+  const name = state.form.exerciseName;
+  const key = restKey(name);
+  const setNumber = workoutSetNumber(name);
+  if (state.restEdit?.key === key && state.restEdit.setNumber === setNumber) return state.restEdit;
+  const before = state.restMemory[key];
+  return { key, setNumber, before, scope: before?.sets?.[setNumber] != null ? 'set' : 'all' };
+}
+
+function changeLogRest(delta, scope) {
+  const name = state.form.exerciseName;
+  const edit = currentRestEdit();
+  const seconds = clampRest(restFor(name, edit.setNumber) + delta);
+  if (scope) edit.scope = scope;
+  state.restEdit = edit;
+  setRestMemory(edit.key, edit.before);
+  rememberRest(name, seconds, edit.scope === 'set' ? edit.setNumber : null, edit.setNumber === null);
+  render();
+}
+
+function renderRestRow() {
+  const name = state.form.exerciseName;
+  if (!name || state.editingLogId || !restFollowsNextSet()) return ''; // editing an old set starts no timer
+  const { setNumber, scope } = currentRestEdit();
+  const seconds = restFor(name, setNumber);
+  const showScope = setNumber !== null && (state.restEdit !== null || scope === 'set');
+  const scopeBtn = (id, label) => `<button class="unit-switch-btn${scope === id ? ' active' : ''}" data-action="rest-scope" data-scope="${id}" aria-pressed="${scope === id}">${label}</button>`;
+  return `
+        <div class="input-row rest-row">
+          <span class="input-row-label">Rest</span>
+          <div class="stepper">
+            <button class="stepper-btn" data-action="log-rest" data-delta="-${REST_STEP}" aria-label="Shorter rest after this set" ${seconds <= 0 ? 'disabled' : ''}>−</button>
+            <span class="stepper-value" id="log-rest" aria-live="polite">${fmtRest(seconds)}</span>
+            <button class="stepper-btn" data-action="log-rest" data-delta="${REST_STEP}" aria-label="Longer rest after this set" ${seconds >= REST_MAX ? 'disabled' : ''}>+</button>
+          </div>
+          ${showScope ? `<div class="unit-switch rest-scope" role="group" aria-label="Use this rest for">${scopeBtn('all', 'All sets')}${scopeBtn('set', `Only set ${setNumber}`)}</div>` : ''}
+        </div>`;
+}
+
+// Changing the rest in the plan is the newest choice, so it replaces what was
+// remembered. Back at the Stats value nothing is stored and Stats applies again.
+function adjustPlanRest(dayIndex, exIndex, delta) {
+  const day = state.plan[dayIndex];
+  const ex = day?.exercises[exIndex];
+  if (!ex) return;
+  const seconds = clampRest(restFor(ex.name, null, ex.restSec) + delta);
+  const store = (target) => {
+    if (seconds === state.rest[restKind(ex.name)]) delete target.restSec; else target.restSec = seconds;
+  };
+  store(ex);
+  setRestMemory(restKey(ex.name), null);
+  state.restEdit = null;
+  const running = isActiveWorkoutDay(day) && workoutExercise(ex.name);
+  if (running) { store(running); saveWorkout(); }
+  render();
+}
+
+function hasOwnRest(ex) {
+  return isRestSeconds(ex.restSec) || restKey(ex.name) in state.restMemory;
+}
+
+// "2:00 rest", or "2:00 to 4:00 rest" when sets differ.
+function ownRestText(ex) {
+  const saved = Object.entries(state.restMemory[restKey(ex.name)]?.sets || {}).filter(([n]) => Number(n) <= ex.sets).map(([, v]) => v);
+  const values = saved.length < ex.sets ? [restFor(ex.name, null, ex.restSec), ...saved] : saved;
+  const min = Math.min(...values), max = Math.max(...values);
+  return min === max ? restText(min) : `${fmtRest(min)} to ${fmtRest(max)} rest`;
+}
+
+// The usual rest per kind, left out when every such exercise shows its own.
+function renderRestGuide(day) {
+  const item = (kind, label) => {
+    const exercises = day.exercises.filter(ex => restKind(ex.name) === kind);
+    if (exercises.length > 0 && exercises.every(hasOwnRest)) return '';
+    return `<span class="rest-item">${label}: ${restText(state.rest[kind])}</span>`;
+  };
+  return `<div class="rest-guide">${item('big', 'Big lifts')} ${item('small', 'Accessories')}</div>`;
 }
 
 function fmtRest(seconds) {
@@ -1565,8 +2160,7 @@ function clearRestAlert() {
   plugin.removeDeliveredNotifications({ notifications }).catch(() => {});
 }
 
-function startRestTimer(isHeavy) {
-  const duration = isHeavy ? state.rest.big : state.rest.small;
+function startRestTimer(duration) {
   if (duration === 0) { stopRestTimer(); return; }
   // Ask once, the first time an alert would be useful.
   if (state.alerts.supported && !state.alerts.display && !localStorage.getItem(ALERTS_ASKED_KEY)) requestAlerts();
@@ -1590,6 +2184,17 @@ function tick() {
   updateTimerBar();
 }
 
+// The buttons on the bar change this one rest only and are not remembered: they are
+// for a busy rack or a hard set. The Rest row on the log screen sets the usual rest.
+function adjustRunningTimer(delta) {
+  const timer = state.restTimer;
+  if (!timer.active) return;
+  const now = Date.now();
+  // The screen-off alert reads endsAt when the app is hidden, so it follows along.
+  timer.endsAt = Math.min(now + REST_MAX * 1000, Math.max(now, timer.endsAt + delta * 1000));
+  tick();
+}
+
 function stopRestTimer() {
   clearInterval(state._timerInterval);
   state._timerInterval = null;
@@ -1607,11 +2212,6 @@ function updateTimerBar() {
   const secs = state.restTimer.remaining % 60;
   const display = document.getElementById('timer-display');
   if (display) display.textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
-  const fill = document.getElementById('timer-fill');
-  if (fill) {
-    const pct = 1 - state.restTimer.remaining / state.restTimer.total;
-    fill.style.transform = `scaleX(${pct})`;
-  }
 }
 
 function updateBottomNav() {
@@ -1773,12 +2373,12 @@ function renderPlateResult() {
 
 // Richer line chart: a value label on every point, native hover/long-press
 // tooltips, and faint min/max gridlines for contrast.
-// `points` = [{ val, label, tooltip }]. Returns an <svg> string.
-function renderPointLineChart(points, accent) {
+// `points` = [{ val, label, tooltip }]. Returns an <svg> string. The scale covers
+// at least `minSpan`, so small day-to-day changes look small.
+function renderPointLineChart(points, accent, minSpan) {
   const vals = points.map(p => p.val);
-  const minV = Math.min(...vals);
-  const maxV = Math.max(...vals);
-  const range = maxV - minV || 1;
+  const range = Math.max(Math.max(...vals) - Math.min(...vals), minSpan);
+  const minV = (Math.min(...vals) + Math.max(...vals) - range) / 2;
   const W = 280, H = 124, PX = 16, PT = 26, PB = 22;
   const plotW = W - PX * 2;
   const plotH = H - PT - PB;
@@ -1817,69 +2417,157 @@ function renderPointLineChart(points, accent) {
     </svg>`;
 }
 
-// Two-line chart: weight (solid blue) and reps (dashed orange) on independent Y scales.
-function renderDualLineChart(sessions) {
-  const W = 280, H = 130, PX = 16, PT = 26, PB = 22;
-  const plotW = W - PX * 2;
-  const plotH = H - PT - PB;
-  const n = sessions.length;
-  const xOf = i => PX + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+// ----- Shared chart pieces -----
 
-  const wVals = sessions.map(s => fmtWeight(s.weight));
-  const minW = Math.min(...wVals), maxW = Math.max(...wVals), rangeW = maxW - minW || 1;
-  const yOfW = v => PT + (1 - (v - minW) / rangeW) * plotH;
+const CHART_W = 280;
+const CHART_LEFT = 32; // room for the axis numbers
 
-  const validR = sessions.map(s => s.reps).filter(r => r != null);
-  const minR = validR.length ? Math.min(...validR) : 0;
-  const maxR = validR.length ? Math.max(...validR) : 1;
-  const rangeR = maxR - minR || 1;
-  const yOfR = v => PT + (1 - (v - minR) / rangeR) * plotH;
+// Array.at() is missing from the WebView on older phones.
+function lastOf(list) {
+  return list[list.length - 1];
+}
 
-  const wPts = sessions.map((s, i) => `${xOf(i).toFixed(1)},${yOfW(fmtWeight(s.weight)).toFixed(1)}`).join(' ');
-  const rPts = sessions.filter(s => s.reps != null)
-    .map(s => { const i = sessions.indexOf(s); return `${xOf(i).toFixed(1)},${yOfR(s.reps).toFixed(1)}`; }).join(' ');
+// Axis ends for a chart. The span never drops below minSpan, so a small change
+// looks small instead of filling the whole height.
+function axisRange(vals, minSpan, wholeNumbers) {
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const span = Math.max(max - min, minSpan);
+  let lo = (min + max - span) / 2;
+  if (lo < 0) lo = 0;
+  const hi = Math.max(lo + span, max);
+  const base = 10 ** Math.floor(Math.log10(span / 4));
+  let step = [1, 2, 2.5, 5, 10].map(m => m * base).find(s => s >= span / 4 - 1e-9);
+  if (wholeNumbers) step = Math.max(1, Math.ceil(step));
+  const tidy = (v) => Math.round(v * 100) / 100;
+  return { lo: tidy(Math.floor(lo / step + 1e-9) * step), hi: tidy(Math.ceil(hi / step - 1e-9) * step) };
+}
 
-  const wDots = sessions.map((s, i) => {
-    const isLast = i === n - 1;
-    const tip = `${formatSessionDate(s.date)}: ${fmtWeight(s.weight)} ${state.unit}`;
-    return `<circle cx="${xOf(i).toFixed(1)}" cy="${yOfW(fmtWeight(s.weight)).toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? 'var(--blue)' : 'var(--surface3)'}" stroke="var(--blue)" stroke-width="1.5"><title>${escapeHtml(tip)}</title></circle>`;
+// X position for each date. Longer breaks get wider gaps, and every gap keeps a
+// minimum width so neighbouring days can still be told apart and tapped.
+function chartXs(dateKeys, left, right) {
+  const n = dateKeys.length;
+  if (n === 1) return [(left + right) / 2];
+  const days = dateKeys.map(k => Date.parse(`${k}T12:00:00Z`) / 86400000);
+  const gaps = days.slice(1).map((d, i) => (d - days[i] > 0 ? d - days[i] : 1));
+  const total = gaps.reduce((a, b) => a + b, 0);
+  const minGap = Math.min(14, ((right - left) * 0.6) / (n - 1));
+  const spare = right - left - minGap * (n - 1);
+  const xs = [left];
+  for (const gap of gaps) xs.push(lastOf(xs) + minGap + (gap / total) * spare);
+  return xs;
+}
+
+// A different shape per line, so they can be told apart without colour.
+function chartMark(shape, x, y, color, filled) {
+  const paint = `fill="${filled ? color : 'var(--surface)'}" stroke="${color}" stroke-width="1.5"`;
+  const at = (v) => v.toFixed(1);
+  if (shape === 'square') return `<rect x="${at(x - 3)}" y="${at(y - 3)}" width="6" height="6" ${paint}/>`;
+  if (shape === 'diamond') return `<path d="M${at(x)} ${at(y - 4.2)}l4.2 4.2l-4.2 4.2l-4.2 -4.2z" ${paint}/>`;
+  return `<circle cx="${at(x)}" cy="${at(y)}" r="3.3" ${paint}/>`;
+}
+
+// One plot area: top and bottom axis lines with their values, and a line per
+// series. Missing values (null) are skipped and the points on each side joined.
+function chartPanel({ xs, series, range, top, height, right }) {
+  const yOf = (v) => top + (1 - (v - range.lo) / (range.hi - range.lo)) * height;
+  const axis = [range.hi, range.lo].map(v => `
+    <line x1="${CHART_LEFT}" y1="${yOf(v)}" x2="${right}" y2="${yOf(v)}" class="chart-axis"/>
+    <text x="${CHART_LEFT - 6}" y="${yOf(v) + 3.5}" text-anchor="end" class="chart-axis-label">${v}</text>`).join('');
+  const lines = series.map(({ vals, color, shape }) => {
+    const pts = vals.map((v, i) => (v == null ? null : { x: xs[i], y: yOf(v) })).filter(Boolean);
+    return `<polyline points="${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+      // Past 15 points the marks would touch, so only the latest is drawn.
+      + pts.map((p, i) => (pts.length <= 15 || i === pts.length - 1 ? chartMark(shape, p.x, p.y, color, i === pts.length - 1) : '')).join('');
+  }).join('');
+  return { svg: axis + lines, yOf };
+}
+
+// Tap areas: a full-height strip per date, split halfway between neighbours, so
+// close points stay easy to hit. `ys` are the points to ring when tapped.
+function chartHits(xs, items, right, height) {
+  return items.map(({ attrs, ys }, i) => {
+    const from = i === 0 ? Math.max(0, xs[0] - 20) : (xs[i - 1] + xs[i]) / 2;
+    const to = i === xs.length - 1 ? right + 8 : (xs[i] + xs[i + 1]) / 2;
+    const data = Object.entries(attrs).map(([k, v]) => `data-${k}="${escapeHtml(v == null ? '' : String(v))}"`).join(' ');
+    return `<g class="chart-hit" data-action="chart-point" ${data}>
+      <rect x="${from.toFixed(1)}" y="0" width="${(to - from).toFixed(1)}" height="${height}"/>
+      ${ys.map(y => `<circle class="chart-ring" cx="${xs[i].toFixed(1)}" cy="${y.toFixed(1)}" r="8"/>`).join('')}
+    </g>`;
+  }).join('');
+}
+
+const BODY_SERIES = [
+  { key: 'weight', name: 'Weight', color: 'var(--green)', shape: 'circle' },
+  { key: 'muscle', name: 'Muscle', color: 'var(--blue)', shape: 'square' },
+  { key: 'fat', name: 'Fat', color: 'var(--orange)', shape: 'diamond' },
+];
+
+// Weight, muscle and fat mass on one shared scale, in the user's unit.
+function renderBodyCompositionChart(sorted) {
+  const H = 190, TOP = 12, PLOT_H = 168, RIGHT = CHART_W - 42;
+  const shown = (kg) => (kg == null ? null : Number(fmtWeight(kg)));
+  const rows = sorted.map(e => ({
+    date: e.date,
+    weight: shown(e.kg),
+    muscle: shown(e.muscleKg),
+    fat: e.fatPct == null ? null : shown(e.kg * e.fatPct / 100),
+    fatPct: e.fatPct,
+  }));
+  const series = BODY_SERIES
+    .map(s => ({ ...s, vals: rows.map(r => r[s.key]) }))
+    .filter(s => s.vals.some(v => v != null));
+  const all = series.flatMap(s => s.vals).filter(v => v != null);
+  const xs = chartXs(rows.map(r => r.date), CHART_LEFT + 6, RIGHT - 6);
+  const { svg, yOf } = chartPanel({ xs, series, range: axisRange(all, Math.max(...all) * 0.06), top: TOP, height: PLOT_H, right: RIGHT });
+
+  // Names at the line ends, nudged apart when two lines finish close together.
+  const names = series.map(s => ({ name: s.name, y: yOf(lastOf(s.vals.filter(v => v != null))) + 3.5 })).sort((a, b) => a.y - b.y);
+  names.forEach((l, i) => { if (i > 0) l.y = Math.max(l.y, names[i - 1].y + 11); });
+  for (let i = names.length - 1, max = H - 3; i >= 0; i--, max -= 11) names[i].y = Math.min(names[i].y, max);
+
+  const hits = chartHits(xs, rows.map(r => ({
+    attrs: { date: formatShortDate(r.date), weight: r.weight, unit: state.unit, fatpct: r.fatPct, fat: r.fat, muscle: r.muscle },
+    ys: series.filter(s => r[s.key] != null).map(s => yOf(r[s.key])),
+  })), RIGHT, H);
+
+  const legend = series.map(s => {
+    const vals = s.vals.filter(v => v != null);
+    const diff = Math.round((lastOf(vals) - vals[0]) * 10) / 10;
+    const change = vals.length < 2 ? '' : diff === 0 ? 'no change' : `${diff > 0 ? '+' : '−'}${Math.abs(diff)} ${state.unit}`;
+    return `
+      <div class="body-legend-row">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">${chartMark(s.shape, 6, 6, s.color, true)}</svg>
+        <span class="body-legend-name">${s.name}</span>
+        <span class="body-legend-change">${change}</span>
+        <b>${lastOf(vals)} ${state.unit}</b>
+      </div>`;
   }).join('');
 
-  const rDots = sessions.filter(s => s.reps != null).map((s) => {
-    const i = sessions.indexOf(s);
-    const isLast = i === n - 1;
-    const tip = `${formatSessionDate(s.date)}: ${s.reps} reps`;
-    return `<circle cx="${xOf(i).toFixed(1)}" cy="${yOfR(s.reps).toFixed(1)}" r="${isLast ? 4 : 3}" fill="${isLast ? 'var(--orange)' : 'var(--surface3)'}" stroke="var(--orange)" stroke-width="1.5"><title>${escapeHtml(tip)}</title></circle>`;
-  }).join('');
-
-  // Larger transparent hit targets so a node is easy to tap on touch. Each
-  // carries the full session so tapping shows date / weight / reps in a popover.
-  const hits = sessions.map((s, i) => {
-    const attrs = `data-action="chart-point" data-date="${escapeHtml(formatSessionDate(s.date))}"`
-      + ` data-weight="${fmtWeight(s.weight)}" data-reps="${s.reps != null ? s.reps : ''}"`
-      + ` data-e1rm="${Math.round(kgToDisplay(s.e1rm))}" data-unit="${state.unit}"`;
-    let out = `<circle class="chart-hit" ${attrs} cx="${xOf(i).toFixed(1)}" cy="${yOfW(fmtWeight(s.weight)).toFixed(1)}" r="10"/>`;
-    if (s.reps != null) out += `<circle class="chart-hit" ${attrs} cx="${xOf(i).toFixed(1)}" cy="${yOfR(s.reps).toFixed(1)}" r="10"/>`;
-    return out;
-  }).join('');
-
-  const gridTop = PT.toFixed(1), gridBot = (PT + plotH).toFixed(1);
   return `
-    <svg viewBox="0 0 ${W} ${H}" class="progress-chart" role="img">
-      <line x1="${PX}" y1="${gridTop}" x2="${W - PX}" y2="${gridTop}" class="chart-grid"/>
-      <line x1="${PX}" y1="${gridBot}" x2="${W - PX}" y2="${gridBot}" class="chart-grid"/>
-      <polyline points="${wPts}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      ${rPts ? `<polyline points="${rPts}" fill="none" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-      ${wDots}${rDots}${hits}
+    <svg viewBox="0 0 ${CHART_W} ${H}" class="progress-chart" role="img" aria-label="${series.map(s => s.name).join(', ')} over time in ${state.unit}. Latest values are listed below.">
+      ${svg}
+      ${names.map(l => `<text x="${RIGHT + 5}" y="${l.y.toFixed(1)}" class="chart-end-label">${l.name}</text>`).join('')}
+      ${hits}
     </svg>
-    <div class="chart-legend">
-      <span style="color:var(--blue)">&#x2014; Weight</span>
-      <span style="color:var(--orange)">- - Reps</span>
-    </div>`;
+    ${chartDates(formatShortDate(rows[0].date), `${rows.length} entries`, formatShortDate(lastOf(rows).date))}
+    <div class="body-legend">${legend}</div>
+    <div class="chart-caption">Latest value, and the change since the first point shown.</div>`;
+}
+
+function chartDates(first, middle, last) {
+  return `
+      <div class="chart-meta">
+        <span>${escapeHtml(first)}</span>
+        <span class="chart-range">${middle}</span>
+        <span>${escapeHtml(last)}</span>
+      </div>`;
 }
 
 function renderBodyWeightChart(entries) {
   const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  if (sorted.some(e => e.fatPct != null || e.muscleKg != null)) {
+    return `<div class="chart-wrap">${renderBodyCompositionChart(sorted)}</div>`;
+  }
   const minW = Math.min(...sorted.map(e => kgToDisplay(e.kg)));
   const maxW = Math.max(...sorted.map(e => kgToDisplay(e.kg)));
   const points = sorted.map(e => ({
@@ -1890,77 +2578,99 @@ function renderBodyWeightChart(entries) {
 
   return `
     <div class="chart-wrap">
-      ${renderPointLineChart(points, 'var(--green)')}
-      <div class="chart-meta">
-        <span>${escapeHtml(formatShortDate(sorted[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} ${state.unit} · ${sorted.length} entries</span>
-        <span>${escapeHtml(formatShortDate(sorted[sorted.length-1].date))}</span>
-      </div>
+      ${renderPointLineChart(points, 'var(--green)', maxW * 0.06)}
+      ${chartDates(formatShortDate(sorted[0].date), `${minW}–${maxW} ${state.unit} · ${sorted.length} entries`, formatShortDate(lastOf(sorted).date))}
     </div>`;
 }
 
-function renderExerciseProgressChart(exerciseName) {
-  const logs = state.logs
-    .filter(l => l.exercise_name === exerciseName && l.weight_kg != null)
-    .slice()
-    .sort((a, b) => new Date(a.logged_at) - new Date(b.logged_at));
-
-  if (logs.length === 0) return '<div class="chart-empty">No weight data logged yet for this exercise.</div>';
-
-  // One point per day. Weight line: best e1rm set. Reps line: max reps set.
-  // Tracked independently so a heavy low-rep set doesn't suppress the rep trend.
-  const weightMap = new Map();
-  const repsMap = new Map();
+// The best set of each day this lift was done, oldest first: highest estimated
+// 1RM, or most reps when no weight was logged. Weight and reps stay from the
+// same set. Days without the lift are not in the list at all.
+function bestSetPerDay(logs) {
+  const days = new Map();
   for (const log of logs) {
-    const d = new Date(log.logged_at);
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const e1rm = estimateOneRepMax(log.weight_kg, log.reps) ?? log.weight_kg;
-    const curW = weightMap.get(key);
-    if (!curW || e1rm > curW.e1rm) {
-      weightMap.set(key, { date: log.logged_at, weight: log.weight_kg, reps: log.reps, e1rm });
-    }
-    if (log.reps != null) {
-      const curR = repsMap.get(key);
-      if (!curR || log.reps > curR.reps) repsMap.set(key, log.reps);
-    }
+    const weight = log.weight_kg > 0 ? log.weight_kg : null;
+    if (weight == null && log.reps == null) continue;
+    const key = localDateKey(new Date(log.logged_at));
+    const set = { key, date: log.logged_at, weight, reps: log.reps ?? null, e1rm: estimateOneRepMax(weight, log.reps) };
+    const best = days.get(key);
+    const better = !best || (set.e1rm ?? 0) > (best.e1rm ?? 0)
+      || ((set.e1rm ?? 0) === (best.e1rm ?? 0) && (set.reps ?? 0) > (best.reps ?? 0));
+    if (better) days.set(key, set);
+  }
+  return [...days.values()].sort((a, b) => a.key.localeCompare(b.key));
+}
+
+// Weight above, reps below, sharing the same dates. Two panels rather than two
+// scales in one plot, where the lines seem to cross and dip for no reason.
+function renderSetChart(sessions) {
+  const RIGHT = CHART_W - 34;
+  const xs = chartXs(sessions.map(s => s.key), CHART_LEFT + 6, RIGHT - 6);
+  const weights = sessions.map(s => (s.weight == null ? null : Number(fmtWeight(s.weight))));
+  const reps = sessions.map(s => s.reps);
+  const has = (vals) => vals.some(v => v != null);
+  const panels = [];
+  if (has(weights)) {
+    panels.push({ title: `Weight (${state.unit})`, vals: weights, color: 'var(--blue)', shape: 'circle', height: 74,
+      range: axisRange(weights.filter(v => v != null), Math.max(...weights) * 0.1) });
+  }
+  if (has(reps)) {
+    panels.push({ title: 'Reps', vals: reps, color: 'var(--orange)', shape: 'square', height: 50,
+      range: axisRange(reps.filter(v => v != null), 6, true) });
   }
 
-  // Merge max reps back onto each weight session so the chart has one set of X coords.
-  const sessions = [...weightMap.values()].slice(-12).map(s => {
-    const d = new Date(s.date);
-    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    return { ...s, reps: repsMap.get(key) ?? s.reps };
-  });
-  if (sessions.length < 2) {
-    const only = sessions[0];
-    return `<div class="chart-empty">Only 1 session — ${only ? `${fmtWeight(only.weight)} ${state.unit} × ${only.reps ?? '–'} reps` : '–'}. Log more to see a trend.</div>`;
+  let top = 22;
+  const ys = sessions.map(() => []);
+  const drawn = panels.map(p => {
+    const { svg, yOf } = chartPanel({ xs, series: [p], range: p.range, top, height: p.height, right: RIGHT });
+    p.vals.forEach((v, i) => { if (v != null) ys[i].push(yOf(v)); });
+    const last = p.vals.lastIndexOf(lastOf(p.vals.filter(v => v != null)));
+    const out = `<text x="${CHART_LEFT}" y="${top - 8}" class="chart-panel-title">${p.title}</text>${svg}
+      <text x="${(xs[last] + 8).toFixed(1)}" y="${(yOf(p.vals[last]) + 3.5).toFixed(1)}" class="chart-end-label">${p.vals[last]}</text>`;
+    top += p.height + 34;
+    return out;
+  }).join('');
+  const H = top - 34 + 8;
+
+  const hits = chartHits(xs, sessions.map((s, i) => ({
+    attrs: { date: formatSessionDate(s.date), weight: weights[i], reps: s.reps, e1rm: s.e1rm == null ? null : Math.round(kgToDisplay(s.e1rm)), unit: state.unit },
+    ys: ys[i],
+  })), RIGHT, H);
+  return `
+    <svg viewBox="0 0 ${CHART_W} ${H}" class="progress-chart" role="img" aria-label="${panels.map(p => p.title).join(' and ')} of your best set on each day you did this lift">
+      ${drawn}
+      ${hits}
+    </svg>`;
+}
+
+function renderExerciseProgressChart(exerciseName) {
+  const sessions = bestSetPerDay(state.logs.filter(l => l.exercise_name === exerciseName)).slice(-12);
+  if (sessions.length === 0) return '<div class="chart-empty">No weight or reps logged yet for this exercise.</div>';
+  if (sessions.length === 1) {
+    const { weight, reps } = sessions[0];
+    const best = [weight == null ? '' : `${fmtWeight(weight)} ${state.unit}`, reps == null ? '' : `${reps} rep${reps === 1 ? '' : 's'}`].filter(Boolean).join(' × ');
+    return `<div class="chart-empty">1 day logged so far. Best set: ${best}. Do this lift on another day to see a chart.</div>`;
   }
 
-  const minW = fmtWeight(Math.min(...sessions.map(s => s.weight)));
-  const maxW = fmtWeight(Math.max(...sessions.map(s => s.weight)));
-
-  const firstE = sessions[0].e1rm;
-  const lastE = sessions[sessions.length - 1].e1rm;
-  const bestE = Math.round(kgToDisplay(Math.max(...sessions.map(s => s.e1rm))));
-  const delta = Math.round(kgToDisplay(lastE) - kgToDisplay(firstE));
+  // No 1RM to show for lifts logged without weight.
+  const e1rms = sessions.map(s => s.e1rm).filter(v => v != null).map(kgToDisplay);
+  const delta = e1rms.length ? Math.round(lastOf(e1rms) - e1rms[0]) : 0;
   const trendClass = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
-  const trendStr = delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} ${state.unit}`;
+  const trendStr = e1rms.length < 2 ? '' : delta === 0 ? 'no change' : `${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)} ${state.unit}`;
 
   return `
     <div class="chart-wrap">
-      ${renderDualLineChart(sessions)}
-      <div class="chart-meta">
-        <span>${escapeHtml(formatSessionDate(sessions[0].date))}</span>
-        <span class="chart-range">${minW}–${maxW} ${state.unit} · ${sessions.length} sessions</span>
-        <span>${escapeHtml(formatSessionDate(sessions[sessions.length-1].date))}</span>
-      </div>
+      <div class="chart-caption">Best set each day you did this lift. Other days are left out.</div>
+      ${renderSetChart(sessions)}
+      ${chartDates(formatSessionDate(sessions[0].date), `${sessions.length} days logged`, formatSessionDate(lastOf(sessions).date))}
+      ${e1rms.length ? `
       <div class="orm-row">
         <span class="orm-label">Est. 1RM</span>
         <span class="orm-right">
           <span class="orm-trend ${trendClass}">${trendStr}</span>
-          <span class="orm-value">${bestE} ${state.unit}</span>
+          <span class="orm-value">${Math.round(Math.max(...e1rms))} ${state.unit}</span>
         </span>
-      </div>
+      </div>` : ''}
     </div>`;
 }
 
@@ -2039,22 +2749,31 @@ function renderDayCard(day) {
         </div>
       </div>
       <div class="exercise-rows">
-        ${day.exercises.map(ex => {
+        ${day.exercises.map((ex, i) => {
           const cat = ex.category ?? getCatalogCategory(ex.name);
-          return `<div class="ex-row">
+          return `${supersetOpen(day.exercises, i)}<div class="ex-row">
             <div>
               <div class="ex-name">${escapeHtml(ex.name)}</div>
-              <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps</div>
+              <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps${hasOwnRest(ex) ? ` · ${ownRestText(ex)}` : ''}</div>
             </div>
             <span class="ex-tag ${cat === 'Big' ? 'big' : 'small'}">${cat}</span>
-          </div>`;
+          </div>${supersetClose(day.exercises, i)}`;
         }).join('')}
       </div>
-      <div class="rest-guide">
-        <span class="rest-item">Big lifts: ${restText(state.rest.big)}</span>
-        <span class="rest-item">Accessories: ${restText(state.rest.small)}</span>
-      </div>
+      ${renderRestGuide(day)}
     </div>`;
+}
+
+function renderPlanRest(ex, dayIndex, exIndex) {
+  const seconds = restFor(ex.name, null, ex.restSec);
+  const button = (delta, label, sign, off) => `<button class="stepper-btn" data-action="plan-rest" data-day-index="${dayIndex}" data-ex-index="${exIndex}" data-delta="${delta}" aria-label="${label} rest for ${escapeHtml(ex.name)}" ${off ? 'disabled' : ''}>${sign}</button>`;
+  return `
+            <div class="plan-ex-rest">
+              <span class="plan-sep">Rest</span>
+              ${button(-REST_STEP, 'Shorter', '−', seconds <= 0)}
+              <span class="stepper-value">${fmtRest(seconds)}</span>
+              ${button(REST_STEP, 'Longer', '+', seconds >= REST_MAX)}
+            </div>`;
 }
 
 function renderDayCardEdit(day, dayIndex) {
@@ -2088,7 +2807,8 @@ function renderDayCardEdit(day, dayIndex) {
               <button class="plan-ex-remove" data-action="remove-plan-ex"
                       data-day-index="${dayIndex}" data-ex-index="${exIndex}">✕</button>
             </div>
-          </div>
+            ${renderPlanRest(ex, dayIndex, exIndex)}
+          </div>${renderSupersetLink(day, dayIndex, exIndex)}
         `).join('')}
       </div>
       <button class="add-ex-btn" data-action="open-plan-picker" data-day-index="${dayIndex}">+ Add Exercise</button>
@@ -2154,21 +2874,110 @@ function renderPlan(stats) {
     </div>`;
 }
 
+function setSummary(log) {
+  const weight = log.weight_kg != null ? `${fmtWeight(log.weight_kg)} ${state.unit}` : '';
+  const reps = log.reps != null ? (weight ? log.reps : `${log.reps} reps`) : '';
+  return [weight, reps].filter(Boolean).join(' × ') || 'Done';
+}
+
+// Today's entries for an exercise, oldest first.
+function setsToday(name) {
+  const today = localDateKey();
+  return state.logs.filter(l => l.exercise_name === name && localDateKey(new Date(l.logged_at)) === today).reverse();
+}
+
+// One box per set: the logged ones (tap to edit) and, in a workout, the ones to come.
+function renderSets() {
+  const ex = targetWorkoutExercise();
+  const logs = ex ? state.logs.filter(l => ex.logIds.includes(l.id)).reverse() : setsToday(state.form.exerciseName);
+  if (state.editingLogId || (!ex && logs.length === 0)) return '';
+  const pbs = getPersonalBestsByExercise();
+  let done = 0;
+  const boxes = logs.map((l) => {
+    const from = done + 1;
+    done += l.set_count || 1;
+    const isPR = l.pr && estimateOneRepMax(l.weight_kg, l.reps) >= (pbs.get(l.exercise_name) ?? Infinity) - 1e-9;
+    const drop = l.drop_weight_kg != null || l.drop_reps != null;
+    return `<button class="set-box done" data-action="edit-log" data-id="${escapeHtml(l.id)}">
+      <span class="set-box-label">${done > from ? `Sets ${from}–${done}` : `Set ${from}`} ✓${isPR ? ' <b>PR</b>' : ''}${drop ? ' + drop' : ''}</span>
+      <span class="set-box-value">${setSummary(l)}</span>
+    </button>`;
+  });
+  for (let n = done + 1; ex && n <= ex.sets; n++) {
+    boxes.push(`<div class="set-box${n === done + 1 ? ' now' : ''}"><span class="set-box-label">Set ${n}</span><span class="set-box-value">${n === done + 1 ? 'Now' : '–'}</span></div>`);
+  }
+  const hint = ex
+    ? (logs.length ? 'Tap a logged set to change it.' : 'Each press of the button logs one set.')
+    : 'Logged today. Tap a set to change it.';
+  return `
+    <div>
+      <div class="set-hint">${hint}</div>
+      <div class="set-strip">${boxes.join('')}</div>
+    </div>`;
+}
+
+// What to aim for: the planned reps in a workout, otherwise the best set so far.
+function renderTarget(comparison) {
+  const ex = targetWorkoutExercise();
+  if (ex) {
+    const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
+    const target = suggestTarget(ex);
+    if (!target) return `<div><div class="perf-label">Target</div><div class="perf-value">${reps} reps</div></div>`;
+    const weight = target.weightKg != null ? `${fmtWeight(target.weightKg)} ${state.unit} × ` : '';
+    return `<div><div class="perf-label">Try · goal ${reps} reps</div><div class="perf-value suggestion-value">${weight}${target.reps} reps</div></div>`;
+  }
+  const best = comparison?.best;
+  return `<div><div class="perf-label">Best set</div><div class="perf-value ${best ? 'pr-color' : ''}">${best ? `${fmtWeight(best.weight_kg)} ${state.unit} × ${best.reps ?? 1} reps` : '–'}</div></div>`;
+}
+
+// The button says exactly what a press will do.
+function saveLabel() {
+  if (state.editingLogId) return 'Save changes';
+  const ex = targetWorkoutExercise();
+  if (ex) {
+    const next = workoutSetsDone(ex) + 1;
+    return next > ex.sets ? `Log extra set ${next}` : `Log set ${next} of ${ex.sets}`;
+  }
+  if (state.workout) return 'Log 1 set';
+  const sets = state.form.setCount.trim() ? Number(state.form.setCount) : 1;
+  if (!Number.isInteger(sets) || sets < 1 || sets > 20) return 'Log sets';
+  return `Log ${sets} set${sets === 1 ? '' : 's'}`;
+}
+
+// Hidden for sets of a running workout, except an older entry that holds several.
+function showSetsInput() {
+  if (!state.workout) return true;
+  const entry = state.logs.find(l => l.id === state.editingLogId);
+  return !!entry && (entry.set_count > 1 || !state.workout.exercises.some(ex => ex.logIds.includes(entry.id)));
+}
+
+// Drop set and notes, closed unless wanted.
+function renderMore() {
+  const { moreOpen, dropWeightKg, dropReps, note } = state.form;
+  const filled = !moreOpen && [dropWeightKg, dropReps, note].some(v => v.trim());
+  return `
+        <button class="more-toggle" data-action="toggle-more" aria-expanded="${moreOpen}">
+          <span>Drop set or note${filled ? ' (added)' : ''}</span><span aria-hidden="true">${moreOpen ? '−' : '+'}</span>
+        </button>
+        ${moreOpen ? `
+        <div class="more-hint">Drop set: lower the weight and keep going without resting. Logged as part of this set.</div>
+        <div class="input-row"><span class="input-row-label">Lower weight</span><input class="input-field" data-field="dropWeightKg" aria-label="Drop set weight in ${state.unit}" value="${escapeHtml(dropWeightKg)}" inputmode="decimal" placeholder="${state.unit}, e.g. ${state.unit === 'lb' ? '165' : '75'}" /></div>
+        <div class="input-row"><span class="input-row-label">Reps at that weight</span><input class="input-field" data-field="dropReps" aria-label="Drop set reps" value="${escapeHtml(dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>
+        <div class="input-row"><span class="input-row-label">Note</span><input class="input-field" data-field="note" aria-label="Note" value="${escapeHtml(note)}" placeholder="Optional" maxlength="500" /></div>` : ''}`;
+}
+
 function renderLog(comparison) {
   const suggestions = getSuggestions();
   const isEditing = !!state.editingLogId;
   const inWorkout = !!state.workout && !isEditing;
   // The workout card already names the exercise; repeat it only when off-plan.
   const showPicker = !inWorkout || state.form.exerciseName !== state.workout.exercises[state.workout.index].name;
-  const lastStr = comparison?.latest ? `${fmtWeight(comparison.latest.weight_kg)} ${state.unit} × ${comparison.latest.reps ?? '–'} reps` : 'No history yet';
-  const bestStr = comparison?.best ? `${Math.round(kgToDisplay(comparison.best._e1rm))} ${state.unit}` : '–';
-  const bestSub = comparison?.best ? `${fmtWeight(comparison.best.weight_kg)} ${state.unit} × ${comparison.best.reps ?? 1} reps` : '';
-
+  const lastStr = comparison?.latest ? `${comparison.latest.weight_kg != null ? `${fmtWeight(comparison.latest.weight_kg)} ${state.unit} × ` : ''}${comparison.latest.reps ?? '–'} reps` : 'No history yet';
   return `
-    <div class="page-header">
+    ${inWorkout ? '' : `<div class="page-header">
       <div class="page-title">${isEditing ? 'Edit Set' : 'Log Set'}</div>
-    </div>
-    <div class="log-stack">
+    </div>`}
+    <div class="log-stack${inWorkout ? ' in-workout' : ''}">
       ${inWorkout ? renderWorkoutCard() : ''}
       ${showPicker ? `<button class="exercise-picker-btn" data-action="open-picker">
         <div class="picker-btn-inner">
@@ -2182,34 +2991,36 @@ function renderLog(comparison) {
           <button class="chip-btn ${state.form.exerciseName === item.name ? 'selected' : ''}" data-action="pick-suggestion" data-name="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
         `).join('')}
       </div>`}
-      ${comparison ? `
+      ${comparison || targetWorkoutExercise() ? `
         <div class="perf-card">
           <div><div class="perf-label">Last logged</div><div class="perf-value">${escapeHtml(lastStr)}</div></div>
-          <div><div class="perf-label">Best · est. 1RM</div><div class="perf-value ${comparison.best ? 'pr-color' : ''}">${escapeHtml(bestStr)}</div>${bestSub ? `<div class="perf-sub">${escapeHtml(bestSub)}</div>` : ''}</div>
+          ${renderTarget(comparison)}
+          ${renderSuggestionReason()}
         </div>` : ''}
+      ${renderWarmups()}
+      ${renderSets()}
       <div class="input-card">
         <div class="input-row">
           <span class="input-row-label">Weight</span>
-          <input class="input-field" data-field="weightKg" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '225' : '100'}" />
+          <input class="input-field" data-field="weightKg" aria-label="Weight" value="${escapeHtml(state.form.weightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '225' : '100'}" />
           <div class="unit-switch" role="group" aria-label="Weight unit">
             <button class="unit-switch-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg" aria-pressed="${state.unit === 'kg'}">kg</button>
             <button class="unit-switch-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb" aria-pressed="${state.unit === 'lb'}">lb</button>
           </div>
         </div>
-        <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
-        <div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>
-        <div class="input-row drop-toggle-row">
-          <span class="input-row-label">Drop set</span>
-          <button class="drop-toggle-btn${state.form.dropEnabled ? ' active' : ''}" data-action="toggle-drop-set">${state.form.dropEnabled ? 'On' : 'Off'}</button>
-        </div>
-        ${state.form.dropEnabled ? `
-        <div class="drop-divider"></div>
-        <div class="input-row"><span class="input-row-label">Drop to ${state.unit}</span><input class="input-field" data-field="dropWeightKg" value="${escapeHtml(state.form.dropWeightKg)}" inputmode="decimal" placeholder="e.g. ${state.unit === 'lb' ? '165' : '75'}" /></div>
-        <div class="input-row"><span class="input-row-label">Drop reps</span><input class="input-field" data-field="dropReps" value="${escapeHtml(state.form.dropReps)}" inputmode="numeric" placeholder="e.g. 12" /></div>` : ''}
-        <div class="input-row"><span class="input-row-label">Notes</span><input class="input-field" data-field="note" value="${escapeHtml(state.form.note)}" placeholder="Optional" maxlength="500" /></div>
+        <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" aria-label="Reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
+        ${showSetsInput() ? `<div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" aria-label="Sets" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>` : ''}
+        ${renderRirRow()}
+        ${renderRestRow()}
+        ${renderMore()}
       </div>
-      <button class="save-btn" data-action="save-log">${isEditing ? 'Update Set' : 'Log Set'}</button>
-      ${isEditing ? `<button class="ghost-btn" data-action="cancel-edit">Cancel</button>` : ''}
+      <button class="save-btn" data-action="save-log">${saveLabel()}</button>
+      ${inWorkout && showPicker ? `<button class="ghost-btn" data-action="workout-goto" data-index="${state.workout.index}">Back to ${escapeHtml(state.workout.exercises[state.workout.index].name)}</button>` : ''}
+      ${isEditing ? `<div class="edit-actions">
+        <button class="ghost-btn" data-action="cancel-edit">Cancel</button>
+        <button class="ghost-btn danger" data-action="delete-log" data-id="${escapeHtml(state.editingLogId)}">Delete</button>
+      </div>` : ''}
+      ${state.undoEntry ? `<div class="undo-toast"><span>Set deleted</span><button class="undo-btn" data-action="undo-delete">Undo</button></div>` : ''}
     </div>`;
 }
 
@@ -2292,7 +3103,7 @@ function renderHistory(stats) {
                       return `
                       <div class="hist-set-row">
                         <div class="hist-set-left">
-                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps × ${entry.set_count} sets${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}</span>
+                          <span class="hist-set-stats">${fmtWeight(entry.weight_kg)} ${state.unit} × ${entry.reps ?? '–'} reps${entry.set_count > 1 ? ` × ${entry.set_count} sets` : ''}${entry.drop_weight_kg != null || entry.drop_reps != null ? ` <span class="drop-arrow">→</span> ${fmtWeight(entry.drop_weight_kg)} ${state.unit} × ${entry.drop_reps ?? '–'} reps` : ''}${entry.rir != null ? ` · ${fmtRir(entry.rir)}` : ''}</span>
                           ${entry.note ? `<div class="hist-note">${escapeHtml(entry.note)}</div>` : ''}
                         </div>
                         <div class="hist-right">
@@ -2423,6 +3234,32 @@ function renderAlertSetting() {
   return row('Screen-off alerts are on');
 }
 
+// Optional extras under the weight box, closed unless the user opens them.
+function renderBodyExtras(todayEntry) {
+  const open = bodyExtrasOpen();
+  const toggle = `<button class="body-extras-toggle" data-action="toggle-body-extras" aria-expanded="${open}">${open ? 'Hide body fat and muscle' : 'Add body fat or muscle'}</button>`;
+  if (!open) return toggle;
+  const field = (name, label, unit, today) => `
+    <label class="body-extra">
+      <span>${label} (${unit})</span>
+      <input class="weight-input" data-field="${name}" value="${escapeHtml(state.form[name])}" inputmode="decimal"
+             placeholder="${today == null ? 'Optional' : `Today: ${today}`}" />
+    </label>`;
+  return `
+    <div class="body-extras">
+      ${field('bodyFatPct', 'Body fat', '%', todayEntry?.fatPct)}
+      ${field('bodyMuscle', 'Muscle', state.unit, todayEntry?.muscleKg == null ? null : fmtWeight(todayEntry.muscleKg))}
+    </div>
+    ${toggle}`;
+}
+
+function renderBodyEntryExtras(entry) {
+  const parts = [];
+  if (entry.fatPct != null) parts.push(`${entry.fatPct}% fat`);
+  if (entry.muscleKg != null) parts.push(`${fmtWeight(entry.muscleKg)} ${state.unit} muscle`);
+  return parts.length ? `<span class="weight-entry-extras">${escapeHtml(parts.join(' · '))}</span>` : '';
+}
+
 function renderStats() {
   const entries = state.bodyWeightLogs;
   const todayStr = localDateKey();
@@ -2451,6 +3288,7 @@ function renderStats() {
           ${renderAlertSetting()}
         </div>
       </div>
+      ${renderRirSetting()}
 
       <div class="stats-section-block">
         <div class="stats-section-label">Workouts per Week</div>
@@ -2511,12 +3349,13 @@ function renderStats() {
                      placeholder="${todayEntry ? `Today: ${kgToDisplay(todayEntry.kg)} ${state.unit} — update` : `Enter weight in ${state.unit}`}" />
               <button class="weight-log-btn" data-action="log-body-weight">Log</button>
             </div>
+            ${renderBodyExtras(todayEntry)}
             ${entries.length >= 2 ? renderBodyWeightChart(entries.slice(0, 30).reverse()) : ''}
             ${entries.length > 0 ? `
               <div class="weight-entries-list">
                 ${recent.map(e => `
                   <div class="weight-entry-row">
-                    <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}</span>
+                    <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}${renderBodyEntryExtras(e)}</span>
                     <span class="weight-entry-kg">${kgToDisplay(e.kg)} ${state.unit}</span>
                     <button class="icon-btn delete" data-action="delete-body-weight" data-date="${escapeHtml(e.date)}" title="Delete">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
@@ -2575,6 +3414,16 @@ function render() {
     : state.toastMessage ? `<div class="app-toast" role="status">${escapeHtml(state.toastMessage)}</div>` : '';
   app.innerHTML = tabContent + renderPicker() + renderWelcomeCard() + notice;
   restoreFocus(focus);
+  // Keep the current set in view when there are more than fit.
+  const strip = app.querySelector('.set-strip');
+  const box = strip && (strip.querySelector('.now') || strip.lastElementChild);
+  if (box) strip.scrollLeft = box.offsetLeft + box.offsetWidth - strip.clientWidth;
+  // Same for the exercise in the workout slider.
+  const steps = app.querySelector('.workout-steps');
+  const current = steps?.querySelector('.current');
+  // Start of a superset: show its label too.
+  const step = current?.previousElementSibling?.className === 'superset-tag' ? current.parentElement : current;
+  if (step) steps.scrollLeft += step.getBoundingClientRect().left - steps.getBoundingClientRect().left - 24;
   updateBottomNav();
   updateTimerBar();
 }
@@ -2615,6 +3464,11 @@ document.addEventListener('input', (event) => {
   if (!field) return;
   state.form[field] = target.value;
 
+  if (field === 'setCount') {
+    const btn = document.querySelector('.save-btn');
+    if (btn) btn.textContent = saveLabel();
+  }
+
   if (field === 'search' && state.pickerOpen) {
     const list = document.querySelector('.sheet-list');
     if (list) {
@@ -2623,6 +3477,10 @@ document.addEventListener('input', (event) => {
     }
   }
 
+  if (field === 'weightKg') {
+    const warmups = document.getElementById('warmups');
+    if (warmups) warmups.innerHTML = renderWarmupSteps();
+  }
   if (field === 'statsSearch' && state.activeTab === TAB.stats && !state.statsProgressExercise) {
     const container = document.getElementById('statsExerciseResults');
     if (container) container.innerHTML = renderStatsExerciseResults();
@@ -2639,24 +3497,27 @@ function hideChartTips() {
   document.querySelectorAll('.chart-hit.active').forEach(c => c.classList.remove('active'));
 }
 
-function showChartPoint(circle) {
-  const wrap = circle.closest('.chart-wrap');
+function showChartPoint(hit) {
+  const wrap = hit.closest('.chart-wrap');
   if (!wrap) return;
   hideChartTips();
 
   let tip = wrap.querySelector('.chart-tip');
   if (!tip) { tip = document.createElement('div'); tip.className = 'chart-tip'; wrap.appendChild(tip); }
 
-  const d = circle.dataset;
+  const d = hit.dataset;
   const stats = [];
   if (d.weight) stats.push(`<b>${d.weight}</b> ${d.unit}`);
   if (d.reps) stats.push(`<b>${d.reps}</b> reps`);
   if (d.e1rm) stats.push(`~${d.e1rm} ${d.unit} 1RM`);
+  if (d.fat) stats.push(`<b>${d.fat}</b> ${d.unit} fat (${d.fatpct}%)`);
+  if (d.muscle) stats.push(`<b>${d.muscle}</b> ${d.unit} muscle`);
   tip.innerHTML = `<div class="chart-tip-date">${d.date}</div><div class="chart-tip-stats">${stats.join(' · ')}</div>`;
 
-  const cRect = circle.getBoundingClientRect();
+  const cRect = (hit.querySelector('.chart-ring') || hit).getBoundingClientRect();
   const wRect = wrap.getBoundingClientRect();
-  const cx = Math.max(74, Math.min(wRect.width - 74, cRect.left + cRect.width / 2 - wRect.left));
+  const half = tip.offsetWidth / 2;
+  const cx = Math.max(half, Math.min(wRect.width - half, cRect.left + cRect.width / 2 - wRect.left));
   const topY = cRect.top - wRect.top;
   tip.style.left = `${cx}px`;
   if (topY < 52) { // not enough room above the node — flip below it
@@ -2667,7 +3528,7 @@ function showChartPoint(circle) {
     tip.classList.remove('below');
   }
   tip.classList.add('visible');
-  circle.classList.add('active');
+  hit.classList.add('active');
 }
 
 document.addEventListener('click', (event) => {
@@ -2721,15 +3582,25 @@ document.addEventListener('click', (event) => {
     if (state.pickerMode === 'plan' && state.pickerTargetDay !== null) {
       addExerciseToPlanDay(state.pickerTargetDay, name);
     } else {
-      state.form.exerciseName = name; state.pickerOpen = false; state.form.search = ''; render();
+      // Another exercise must not inherit the weight and reps of the last one.
+      if (!state.editingLogId && state.form.exerciseName && state.form.exerciseName !== name) resetLogForm(false);
+      state.form.exerciseName = name; state.pickerOpen = false; state.form.search = '';
+      if (state.workout && !state.editingLogId && workoutIndexFor(name) >= 0) goToWorkoutExercise(workoutIndexFor(name));
+      render();
     }
     return;
   }
   if (action === 'start-day') { startWorkout(Number(target.dataset.day)); return; }
   if (action === 'workout-goto') { goToWorkoutExercise(Number(target.dataset.index)); render(); return; }
+  if (action === 'toggle-warmups') { toggleWarmups(); return; }
+  if (action === 'tick-warmup') { tickWarmup(Number(target.dataset.reps)); return; }
   if (action === 'finish-workout') { endWorkoutEarly(); return; }
   if (action === 'use-template') { applyPlanTemplate(target.dataset.template); return; }
   if (action === 'adjust-rest') { adjustRestTime(target.dataset.kind, Number(target.dataset.delta)); return; }
+  if (action === 'log-rest') { changeLogRest(Number(target.dataset.delta)); return; }
+  if (action === 'rest-scope') { changeLogRest(0, target.dataset.scope); return; }
+  if (action === 'plan-rest') { adjustPlanRest(Number(target.dataset.dayIndex), Number(target.dataset.exIndex), Number(target.dataset.delta)); return; }
+  if (action === 'adjust-timer') { adjustRunningTimer(Number(target.dataset.delta)); return; }
   if (action === 'enable-alerts') { enableAlertsFromSettings(); return; }
   if (action === 'enable-exact-alerts') { requestExactAlerts(); return; }
   if (action === 'start-plan-edit') { state.planEditMode = true; render(); return; }
@@ -2737,12 +3608,10 @@ document.addEventListener('click', (event) => {
   if (action === 'add-day') { addDayToPlan(); return; }
   if (action === 'remove-day') { removeDayFromPlan(Number(target.dataset.dayIndex)); return; }
   if (action === 'remove-plan-ex') { removeExerciseFromDay(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
-  if (action === 'toggle-drop-set') {
-    state.form.dropEnabled = !state.form.dropEnabled;
-    if (!state.form.dropEnabled) { state.form.dropWeightKg = ''; state.form.dropReps = ''; }
-    render();
-    return;
-  }
+  if (action === 'toggle-superset') { toggleSuperset(Number(target.dataset.dayIndex), Number(target.dataset.exIndex)); return; }
+  if (action === 'set-rir') { setRir(Number(target.dataset.rir)); return; }
+  if (action === 'toggle-rir') { toggleTrackRir(); return; }
+  if (action === 'toggle-more') { state.form.moreOpen = !state.form.moreOpen; render(); return; }
   if (action === 'save-log') { addWorkoutLog(); return; }
   if (action === 'cancel-edit') { cancelEditLog(); return; }
   if (action === 'edit-log') { startEditLog(target.dataset.id); return; }
@@ -2776,6 +3645,12 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (action === 'log-body-weight') { logBodyWeight(); return; }
+  if (action === 'toggle-body-extras') {
+    state.showBodyExtras = !bodyExtrasOpen();
+    // Hidden boxes must not log anything.
+    if (!state.showBodyExtras) { state.form.bodyFatPct = ''; state.form.bodyMuscle = ''; }
+    render(); return;
+  }
   if (action === 'delete-body-weight') { deleteBodyWeight(target.dataset.date); return; }
   if (action === 'pick-stats-exercise') {
     state.statsProgressExercise = target.dataset.name || null;
@@ -2795,12 +3670,21 @@ document.addEventListener('click', (event) => {
         const n = parseFloat(s);
         return s && s.trim() && !Number.isNaN(n) ? String(Math.round(n * factor * 10) / 10) : '';
       };
+      // An untouched suggestion becomes the suggestion in the new unit, not 181.9 lb.
+      const suggestion = () => {
+        const ex = shownWorkoutExercise();
+        const kg = ex && suggestTarget(ex)?.weightKg;
+        return kg != null ? String(kgToDisplay(kg)) : null;
+      };
+      const untouched = state.form.weightKg !== '' && state.form.weightKg === suggestion();
       state.form.weightKg = convert(state.form.weightKg);
       state.form.dropWeightKg = convert(state.form.dropWeightKg);
       state.form.bodyWeightKg = convert(state.form.bodyWeightKg);
+      state.form.bodyMuscle = convert(state.form.bodyMuscle);
       state.form.plateWeight = '';
       state.form.barWeight = BAR_OPTIONS[newUnit][0];
       state.unit = newUnit;
+      if (untouched) state.form.weightKg = suggestion() ?? state.form.weightKg;
       localStorage.setItem(UNIT_KEY, newUnit);
       render();
     }
