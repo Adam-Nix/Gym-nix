@@ -452,7 +452,7 @@ button, input, textarea, select {
   display: flex;
   align-items: center;
   border-bottom: 1px solid var(--sep);
-  min-height: 50px;
+  min-height: 44px;
 }
 
 .input-row:last-child { border-bottom: none; }
@@ -469,7 +469,7 @@ button, input, textarea, select {
 .input-field {
   flex: 1;
   min-width: 0; /* let the field shrink so trailing controls (unit switch) fit */
-  padding: 0.85rem 1rem 0.85rem 0.4rem;
+  padding: 0.6rem 1rem 0.6rem 0.4rem;
   font-size: 1rem;
   color: var(--text);
   background: transparent;
@@ -732,36 +732,6 @@ a.help-link {
   color: var(--text3);
 }
 
-.drop-toggle-row {
-  justify-content: space-between;
-  align-items: center;
-  /* Match the 1rem right padding of .input-field so the toggle lines up
-     with the input values above it instead of sitting flush to the edge. */
-  padding-right: 1rem;
-}
-
-.drop-toggle-btn {
-  background: var(--surface2);
-  border-radius: 999px;
-  padding: 0.3rem 0.85rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text2);
-  cursor: pointer;
-  transition: background 120ms, color 120ms;
-}
-
-.drop-toggle-btn.active {
-  background: var(--blue-bg);
-  color: var(--blue);
-}
-
-.drop-divider {
-  height: 1px;
-  background: var(--sep);
-  margin: 0.1rem 0;
-}
-
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -1004,7 +974,7 @@ a.help-link {
 .timer-text-group {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
+  flex: 1;
 }
 
 .timer-label {
@@ -1022,23 +992,6 @@ a.help-link {
   font-variant-numeric: tabular-nums;
   color: var(--orange);
   line-height: 1;
-}
-
-.timer-track {
-  flex: 1;
-  height: 4px;
-  background: var(--surface3);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.timer-fill {
-  height: 100%;
-  background: var(--orange);
-  border-radius: 999px;
-  transform-origin: left;
-  transform: scaleX(0);
-  transition: transform 1s linear;
 }
 
 .timer-skip {
@@ -2307,3 +2260,67 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 
 .stepper-btn:disabled { opacity: 0.35; }
 .stepper-value { min-width: 3rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ===== CLEAR LOGGING ===== */
+.log-stack.in-workout { padding-top: 0.6rem; gap: 0.6rem; }
+.log-stack > * { min-width: 0; }
+.log-stack .perf-card { padding: 0.65rem 1.1rem; }
+.log-stack .save-btn { padding: 0.8rem; }
+.log-stack .workout-step { min-height: 40px; }
+
+/* The timer is one short line, so it covers less of the screen. */
+.rest-timer-inner { padding: 0.4rem 0.5rem 0.4rem 1rem; }
+.timer-skip { min-height: 40px; }
+
+.set-hint { font-size: 0.75rem; color: var(--text2); padding: 0 0.2rem 0.35rem; }
+
+.set-strip {
+  position: relative;
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.set-strip::-webkit-scrollbar { display: none; }
+
+.set-box {
+  flex: 1 0 auto;
+  min-width: 4.4rem;
+  max-width: 9rem;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.set-box-label { font-size: 0.68rem; font-weight: 600; }
+.set-box-label b { color: var(--orange); }
+.set-box-value { font-size: 0.82rem; font-weight: 700; }
+.set-box.done { background: var(--green-bg); }
+.set-box.done .set-box-value { color: var(--text); }
+.set-box.done:active { opacity: 0.6; }
+.set-box.now { background: var(--blue-bg); color: var(--blue); }
+
+.more-toggle {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 1.1rem;
+  font-size: 0.85rem;
+  color: var(--blue);
+}
+
+.more-toggle:active { opacity: 0.6; }
+.more-hint { padding: 0 1.1rem 0.5rem; font-size: 0.78rem; color: var(--text2); border-bottom: 1px solid var(--sep); }
+.edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.ghost-btn.danger { color: var(--red); }
