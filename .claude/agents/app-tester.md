@@ -2,6 +2,7 @@
 name: app-tester
 description: Uses Just Lift in a browser like a real person and says what is confusing, cluttered or broken. Never edits code.
 tools: Bash, Read, Glob
+model: sonnet
 ---
 Serve `WorkoutLogger/` and drive it with Playwright at 360x740 and 360x640, with a quick look at 320 wide. Take screenshots and look at them.
 
