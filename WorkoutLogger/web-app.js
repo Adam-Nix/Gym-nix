@@ -181,6 +181,7 @@ const WELCOMED_KEY = 'just-lift-welcomed-v1';
 const CUSTOM_EXERCISES_KEY = 'just-lift-custom-exercises-v1';
 const UNIT_KEY = 'just-lift-unit-v1';
 const REST_KEY = 'just-lift-rest-v1';
+const REST_MEMORY_KEY = 'just-lift-rest-memory-v1';
 const ALERTS_ASKED_KEY = 'just-lift-alerts-asked-v1';
 const WORKOUT_KEY = 'just-lift-active-workout-v1';
 const REST_DEFAULTS = { big: 180, small: 90 };
@@ -273,6 +274,8 @@ const state = {
   restTimer: { active: false, remaining: 0, total: 0 },
   _timerInterval: null,
   rest: loadRestTimes(),
+  restMemory: loadRestMemory(),
+  restEdit: null,
   // Screen-off alerts, Android app only. display/exact: Android has granted it.
   alerts: { supported: false, display: false, exact: false },
   workout: null,
@@ -765,6 +768,7 @@ function showError(msg) {
 }
 
 function resetLogForm(keepExercise = true) {
+  state.restEdit = null;
   state.form = {
     ...state.form,
     exerciseName: keepExercise ? state.form.exerciseName : '',
@@ -786,7 +790,6 @@ function addWorkoutLog() {
   // "Bench Press" once that custom exercise is no longer in the catalog.
   const matchedExercise = catalog.find((c) => normalizeExerciseName(c.name) === normalizeExerciseName(name));
   const exerciseName = matchedExercise ? matchedExercise.name : name;
-  const category = matchedExercise ? matchedExercise.category : 'Small';
 
   const parsedWeight = state.form.weightKg.trim() ? Number(state.form.weightKg) : null;
   const parsedReps = state.form.reps.trim() ? Number(state.form.reps) : null;
@@ -830,6 +833,8 @@ function addWorkoutLog() {
     return;
   }
 
+  // Read before the set is recorded: that moves the workout on to the next set.
+  const rest = restFor(exerciseName, workoutSetNumber(exerciseName));
   const isPR = isNewPersonalBest(exerciseName, weightKgVal, parsedReps);
   const logId = generateId();
   state.logs.unshift({
@@ -852,7 +857,7 @@ function addWorkoutLog() {
     recordWorkoutSet(exerciseName, logId);
     if (!nextWorkoutIndex()) { finishWorkout(); return; }
   }
-  startRestTimer(category === 'Big');
+  startRestTimer(rest);
   render();
 }
 
@@ -1207,7 +1212,7 @@ function exportLogsAsJson() {
   if (state.logs.length === 0 && state.bodyWeightLogs.length === 0 && state.plan.length === 0 && state.customExercises.length === 0) { showError('No data to export yet.'); return; }
   state.showExportMenu = false;
   showToast('Downloading JSON backup…');
-  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs, plan: state.plan, customExercises: state.customExercises };
+  const payload = { exportedAt: new Date().toISOString(), app: 'Just Lift', version: 1, logs: state.logs, bodyWeightLogs: state.bodyWeightLogs, plan: state.plan, customExercises: state.customExercises, restMemory: state.restMemory };
   downloadFile(JSON.stringify(payload, null, 2), 'application/json', 'json');
 }
 
@@ -1278,9 +1283,10 @@ function readBackupExtras(parsed) {
       title: typeof day.title === 'string' ? day.title.slice(0, 200) : `Day ${i + 1}`,
       exercises: day.exercises.filter(ex => isName(ex?.name)).slice(0, 100).map(ex => ({
         name: ex.name, sets: int(ex.sets, 3, 20), repMin: int(ex.repMin, 8, 999), repMax: int(ex.repMax, 12, 999), category: cat(ex.category),
+        ...(isRestSeconds(ex.restSec) ? { restSec: ex.restSec } : {}),
       })),
     }));
-  return { plan, customExercises };
+  return { plan, customExercises, restMemory: readRestMemory(parsed.restMemory) };
 }
 
 function importLogsFromJson() {
@@ -1326,12 +1332,14 @@ function importLogsFromJson() {
         if (!Number.isInteger(row.set_count) || row.set_count < 1 || row.set_count > 20) return false;
         return true;
       });
-      const { plan, customExercises } = readBackupExtras(parsed);
+      const { plan, customExercises, restMemory } = readBackupExtras(parsed);
       const newCustom = customExercises.filter(ex => !catalog.some(c => c.name.toLowerCase() === ex.name.toLowerCase()));
       // Never overwrite a plan the user already has.
       const restorePlan = plan.length > 0 && state.plan.length === 0;
       const hasBodyWeight = Array.isArray(parsed.bodyWeightLogs) && parsed.bodyWeightLogs.length > 0;
-      const hasExtras = hasBodyWeight || restorePlan || newCustom.length > 0;
+      // Rest times already remembered on this phone are newer, so they stay.
+      const newRest = Object.entries(restMemory).filter(([key]) => !(key in state.restMemory));
+      const hasExtras = hasBodyWeight || restorePlan || newCustom.length > 0 || newRest.length > 0;
       if (valid.length === 0 && !hasExtras) { showError('Nothing new to import from that backup file.'); return; }
       const existingIds = new Set(state.logs.map((l) => l.id));
       const seenIds = new Set();
@@ -1372,6 +1380,10 @@ function importLogsFromJson() {
         state.customExercises.push(...newCustom);
         saveCustomExercises();
         rebuildCatalog();
+      }
+      if (newRest.length > 0) {
+        for (const [key, saved] of newRest) state.restMemory[key] = saved;
+        saveRestMemory();
       }
       if (restorePlan) {
         state.plan = plan;
@@ -1524,6 +1536,180 @@ function adjustRestTime(kind, delta) {
   render();
 }
 
+function isRestSeconds(v) {
+  return Number.isInteger(v) && v >= 0 && v <= REST_MAX;
+}
+
+function clampRest(seconds) {
+  return Math.min(REST_MAX, Math.max(0, seconds));
+}
+
+// --- Rest per exercise. What the user last chose for an exercise is remembered as
+// { all: seconds, sets: { 3: seconds } }, both optional, under its normalized name.
+
+function restKey(name) {
+  // Names without any a-z or 0-9 would all normalize to the same empty key.
+  return normalizeExerciseName(name) || String(name || '').trim().toLowerCase();
+}
+
+// Validates remembered rest times from storage or a backup. No prototype, so an
+// exercise called "Constructor" doesn't find something that was never saved.
+function readRestMemory(raw) {
+  const memory = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return memory;
+  for (const [key, saved] of Object.entries(raw).slice(0, 2000)) {
+    if (!key || key.length > 200 || !saved || typeof saved !== 'object') continue;
+    const sets = Object.entries(saved.sets || {}).filter(([n, v]) => /^[1-9]\d?$/.test(n) && isRestSeconds(v));
+    const entry = {};
+    if (isRestSeconds(saved.all)) entry.all = saved.all;
+    if (sets.length > 0) entry.sets = Object.fromEntries(sets);
+    if (Object.keys(entry).length > 0) memory[key] = entry;
+  }
+  return memory;
+}
+
+function loadRestMemory() {
+  try { return readRestMemory(JSON.parse(localStorage.getItem(REST_MEMORY_KEY))); } catch { return readRestMemory(null); }
+}
+
+function saveRestMemory() {
+  localStorage.setItem(REST_MEMORY_KEY, JSON.stringify(state.restMemory));
+}
+
+function restKind(name) {
+  const match = catalog.find(c => restKey(c.name) === restKey(name));
+  return match?.category === 'Big' ? 'big' : 'small';
+}
+
+// The exercise as it stands in the running workout, if it is part of it.
+function workoutExercise(name) {
+  if (!state.workout) return null;
+  const { exercises, index } = state.workout;
+  const same = (ex) => restKey(ex.name) === restKey(name);
+  return same(exercises[index]) ? exercises[index] : exercises.find(same) ?? null;
+}
+
+// The set about to be logged (1, 2, ...), or null outside a guided workout.
+function workoutSetNumber(name) {
+  const ex = workoutExercise(name);
+  return ex ? workoutSetsDone(ex) + 1 : null;
+}
+
+// Seconds of rest after a set: what was used last time for that set, else for that
+// exercise, else the plan, else the Stats setting. 0 = no timer.
+function restFor(exerciseName, setNumber, planned = workoutExercise(exerciseName)?.restSec) {
+  const saved = state.restMemory[restKey(exerciseName)];
+  return saved?.sets?.[setNumber] ?? saved?.all
+    ?? (isRestSeconds(planned) ? planned : state.rest[restKind(exerciseName)]);
+}
+
+// setNumber: change that set only. Otherwise the whole exercise, where keepSets
+// leaves sets with their own rest alone.
+function rememberRest(name, seconds, setNumber, keepSets) {
+  const key = restKey(name);
+  const saved = state.restMemory[key];
+  // Back at the Stats value: forget it, so later changes in Stats apply again.
+  // Not when a plan day sets its own rest, which would then win over this choice.
+  const inPlan = state.plan.some(day => day.exercises.some(ex => restKey(ex.name) === key && isRestSeconds(ex.restSec)));
+  const usual = inPlan ? undefined : state.rest[restKind(name)];
+  let all = saved?.all;
+  const sets = setNumber || keepSets ? { ...saved?.sets } : {};
+  if (setNumber) {
+    if (seconds === (all ?? usual)) delete sets[setNumber]; else sets[setNumber] = seconds;
+  } else {
+    all = seconds === usual ? undefined : seconds;
+  }
+  setRestMemory(key, { all, sets });
+}
+
+function setRestMemory(key, saved) {
+  // Through the validator, which also drops an entry with nothing left in it.
+  const entry = readRestMemory({ [key]: saved })[key];
+  if (entry) state.restMemory[key] = entry; else delete state.restMemory[key];
+  saveRestMemory();
+}
+
+// The rest change being made on the log screen. `before` is what was remembered
+// until then, so switching between all sets and this set only leaves no trace.
+function currentRestEdit() {
+  const name = state.form.exerciseName;
+  const key = restKey(name);
+  const setNumber = workoutSetNumber(name);
+  if (state.restEdit?.key === key && state.restEdit.setNumber === setNumber) return state.restEdit;
+  const before = state.restMemory[key];
+  return { key, setNumber, before, scope: before?.sets?.[setNumber] != null ? 'set' : 'all' };
+}
+
+function changeLogRest(delta, scope) {
+  const name = state.form.exerciseName;
+  const edit = currentRestEdit();
+  const seconds = clampRest(restFor(name, edit.setNumber) + delta);
+  if (scope) edit.scope = scope;
+  state.restEdit = edit;
+  setRestMemory(edit.key, edit.before);
+  rememberRest(name, seconds, edit.scope === 'set' ? edit.setNumber : null, edit.setNumber === null);
+  render();
+}
+
+function renderRestRow() {
+  const name = state.form.exerciseName;
+  if (!name || state.editingLogId) return ''; // editing an old set starts no timer
+  const { setNumber, scope } = currentRestEdit();
+  const seconds = restFor(name, setNumber);
+  const showScope = setNumber !== null && (state.restEdit !== null || scope === 'set');
+  const scopeBtn = (id, label) => `<button class="unit-switch-btn${scope === id ? ' active' : ''}" data-action="rest-scope" data-scope="${id}" aria-pressed="${scope === id}">${label}</button>`;
+  return `
+        <div class="input-row rest-row">
+          <span class="input-row-label">Rest</span>
+          <div class="stepper">
+            <button class="stepper-btn" data-action="log-rest" data-delta="-${REST_STEP}" aria-label="Shorter rest after this set" ${seconds <= 0 ? 'disabled' : ''}>−</button>
+            <span class="stepper-value" id="log-rest" aria-live="polite">${fmtRest(seconds)}</span>
+            <button class="stepper-btn" data-action="log-rest" data-delta="${REST_STEP}" aria-label="Longer rest after this set" ${seconds >= REST_MAX ? 'disabled' : ''}>+</button>
+          </div>
+          ${showScope ? `<div class="unit-switch rest-scope" role="group" aria-label="Use this rest for">${scopeBtn('all', 'All sets')}${scopeBtn('set', `Only set ${setNumber}`)}</div>` : ''}
+        </div>`;
+}
+
+// Changing the rest in the plan is the newest choice, so it replaces what was
+// remembered. Back at the Stats value nothing is stored and Stats applies again.
+function adjustPlanRest(dayIndex, exIndex, delta) {
+  const day = state.plan[dayIndex];
+  const ex = day?.exercises[exIndex];
+  if (!ex) return;
+  const seconds = clampRest(restFor(ex.name, null, ex.restSec) + delta);
+  const store = (target) => {
+    if (seconds === state.rest[restKind(ex.name)]) delete target.restSec; else target.restSec = seconds;
+  };
+  store(ex);
+  setRestMemory(restKey(ex.name), null);
+  state.restEdit = null;
+  const running = isActiveWorkoutDay(day) && workoutExercise(ex.name);
+  if (running) { store(running); saveWorkout(); }
+  render();
+}
+
+function hasOwnRest(ex) {
+  return isRestSeconds(ex.restSec) || restKey(ex.name) in state.restMemory;
+}
+
+// "2:00 rest", or "2:00 to 4:00 rest" when sets differ.
+function ownRestText(ex) {
+  const saved = Object.entries(state.restMemory[restKey(ex.name)]?.sets || {}).filter(([n]) => Number(n) <= ex.sets).map(([, v]) => v);
+  const values = saved.length < ex.sets ? [restFor(ex.name, null, ex.restSec), ...saved] : saved;
+  const min = Math.min(...values), max = Math.max(...values);
+  return min === max ? restText(min) : `${fmtRest(min)} to ${fmtRest(max)} rest`;
+}
+
+// The usual rest per kind, left out when every such exercise shows its own.
+function renderRestGuide(day) {
+  const item = (kind, label) => {
+    const exercises = day.exercises.filter(ex => restKind(ex.name) === kind);
+    if (exercises.length > 0 && exercises.every(hasOwnRest)) return '';
+    return `<span class="rest-item">${label}: ${restText(state.rest[kind])}</span>`;
+  };
+  return `<div class="rest-guide">${item('big', 'Big lifts')} ${item('small', 'Accessories')}</div>`;
+}
+
 function fmtRest(seconds) {
   return seconds === 0 ? 'Off' : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
@@ -1603,8 +1789,7 @@ function clearRestAlert() {
   plugin.removeDeliveredNotifications({ notifications }).catch(() => {});
 }
 
-function startRestTimer(isHeavy) {
-  const duration = isHeavy ? state.rest.big : state.rest.small;
+function startRestTimer(duration) {
   if (duration === 0) { stopRestTimer(); return; }
   // Ask once, the first time an alert would be useful.
   if (state.alerts.supported && !state.alerts.display && !localStorage.getItem(ALERTS_ASKED_KEY)) requestAlerts();
@@ -1626,6 +1811,17 @@ function tick() {
     if (navigator.vibrate && Date.now() - state.restTimer.endsAt < 2000) navigator.vibrate([100, 60, 100, 60, 250]);
   }
   updateTimerBar();
+}
+
+// The buttons on the bar change this one rest only and are not remembered: they are
+// for a busy rack or a hard set. The Rest row on the log screen sets the usual rest.
+function adjustRunningTimer(delta) {
+  const timer = state.restTimer;
+  if (!timer.active) return;
+  const now = Date.now();
+  // The screen-off alert reads endsAt when the app is hidden, so it follows along.
+  timer.endsAt = Math.min(now + REST_MAX * 1000, Math.max(now, timer.endsAt + delta * 1000));
+  tick();
 }
 
 function stopRestTimer() {
@@ -2077,17 +2273,26 @@ function renderDayCard(day) {
           return `<div class="ex-row">
             <div>
               <div class="ex-name">${escapeHtml(ex.name)}</div>
-              <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps</div>
+              <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps${hasOwnRest(ex) ? ` · ${ownRestText(ex)}` : ''}</div>
             </div>
             <span class="ex-tag ${cat === 'Big' ? 'big' : 'small'}">${cat}</span>
           </div>`;
         }).join('')}
       </div>
-      <div class="rest-guide">
-        <span class="rest-item">Big lifts: ${restText(state.rest.big)}</span>
-        <span class="rest-item">Accessories: ${restText(state.rest.small)}</span>
-      </div>
+      ${renderRestGuide(day)}
     </div>`;
+}
+
+function renderPlanRest(ex, dayIndex, exIndex) {
+  const seconds = restFor(ex.name, null, ex.restSec);
+  const button = (delta, label, sign, off) => `<button class="stepper-btn" data-action="plan-rest" data-day-index="${dayIndex}" data-ex-index="${exIndex}" data-delta="${delta}" aria-label="${label} rest for ${escapeHtml(ex.name)}" ${off ? 'disabled' : ''}>${sign}</button>`;
+  return `
+            <div class="plan-ex-rest">
+              <span class="plan-sep">Rest</span>
+              ${button(-REST_STEP, 'Shorter', '−', seconds <= 0)}
+              <span class="stepper-value">${fmtRest(seconds)}</span>
+              ${button(REST_STEP, 'Longer', '+', seconds >= REST_MAX)}
+            </div>`;
 }
 
 function renderDayCardEdit(day, dayIndex) {
@@ -2121,6 +2326,7 @@ function renderDayCardEdit(day, dayIndex) {
               <button class="plan-ex-remove" data-action="remove-plan-ex"
                       data-day-index="${dayIndex}" data-ex-index="${exIndex}">✕</button>
             </div>
+            ${renderPlanRest(ex, dayIndex, exIndex)}
           </div>
         `).join('')}
       </div>
@@ -2318,6 +2524,7 @@ function renderLog(comparison) {
         </div>
         <div class="input-row"><span class="input-row-label">Reps</span><input class="input-field" data-field="reps" aria-label="Reps" value="${escapeHtml(state.form.reps)}" inputmode="numeric" placeholder="e.g. 8" /></div>
         ${showSetsInput() ? `<div class="input-row"><span class="input-row-label">Sets</span><input class="input-field" data-field="setCount" aria-label="Sets" value="${escapeHtml(state.form.setCount)}" inputmode="numeric" placeholder="1" /></div>` : ''}
+        ${renderRestRow()}
         ${renderMore()}
       </div>
       <button class="save-btn" data-action="save-log">${saveLabel()}</button>
@@ -2860,6 +3067,10 @@ document.addEventListener('click', (event) => {
   if (action === 'finish-workout') { endWorkoutEarly(); return; }
   if (action === 'use-template') { applyPlanTemplate(target.dataset.template); return; }
   if (action === 'adjust-rest') { adjustRestTime(target.dataset.kind, Number(target.dataset.delta)); return; }
+  if (action === 'log-rest') { changeLogRest(Number(target.dataset.delta)); return; }
+  if (action === 'rest-scope') { changeLogRest(0, target.dataset.scope); return; }
+  if (action === 'plan-rest') { adjustPlanRest(Number(target.dataset.dayIndex), Number(target.dataset.exIndex), Number(target.dataset.delta)); return; }
+  if (action === 'adjust-timer') { adjustRunningTimer(Number(target.dataset.delta)); return; }
   if (action === 'enable-alerts') { enableAlertsFromSettings(); return; }
   if (action === 'enable-exact-alerts') { requestExactAlerts(); return; }
   if (action === 'start-plan-edit') { state.planEditMode = true; render(); return; }

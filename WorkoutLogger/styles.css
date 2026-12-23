@@ -2324,3 +2324,14 @@ body.timer-active .app-toast { bottom: calc(var(--nav-h) + var(--safe-bottom) + 
 .more-hint { padding: 0 1.1rem 0.5rem; font-size: 0.78rem; color: var(--text2); border-bottom: 1px solid var(--sep); }
 .edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .ghost-btn.danger { color: var(--red); }
+
+/* ===== REST PER EXERCISE ===== */
+.rest-row { flex-wrap: wrap; gap: 0.3rem 0; padding: 0.3rem 0; }
+.rest-scope { margin-left: auto; }
+.rest-scope .unit-switch-btn { min-height: 2.5rem; padding: 0 0.9rem; }
+
+.plan-ex-rest { display: flex; align-items: center; gap: 0.3rem; }
+
+.timer-skip { min-height: 2.5rem; }
+.timer-adjust { min-width: 2.75rem; padding: 0.45rem 0.5rem; font-variant-numeric: tabular-nums; }
+.timer-text-group { margin-right: auto; }
