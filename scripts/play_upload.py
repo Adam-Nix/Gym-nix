@@ -48,7 +48,7 @@ def call(session, method, url, **kwargs):
     try:
         reply = session.request(method, url, timeout=300, **kwargs)
     except (TransportError, OSError):
-        raise PlayError('Could not reach Google. Try again in a few minutes.') from None
+        raise PlayError('Lost the connection to Google. Check Play Console, then try again.') from None
     except GoogleAuthError:
         raise PlayError('Google did not accept the service account key. It may have been deleted: make a new one.') from None
     if reply.status_code >= 400:
@@ -105,7 +105,10 @@ def run(session, action, version_code, version_name, notes='', bundle=None):
         committed = True
     finally:
         if not committed:
-            session.request('DELETE', edit, timeout=60)  # leave no half-done change behind
+            try:
+                session.request('DELETE', edit, timeout=60)  # leave no half-done change behind
+            except Exception:
+                pass  # it expires by itself; keep the real error message
 
 
 def main(args):
