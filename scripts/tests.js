@@ -937,6 +937,81 @@ group('Clear logging: the button and boxes match what a press does', () => {
   });
 });
 
+group('Rest per exercise (real source)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
+  const between = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+  const setup = (over = {}) => {
+    const state = { rest: { big: 180, small: 90 }, restMemory: Object.create(null), plan: [], workout: null, logs: [], ...over };
+    const storage = {};
+    const api = new Function('state', 'storage', `
+      const REST_MAX = 600, REST_MEMORY_KEY = 'k';
+      const catalog = [{ name: 'Bench Press', category: 'Big' }, { name: 'Lateral Raises', category: 'Small' }];
+      const localStorage = { getItem: (k) => storage[k] ?? null, setItem: (k, v) => { storage[k] = v; } };
+      ${between('function normalizeExerciseName', 'function escapeHtml')}
+      ${between('function workoutSetsDone', 'function workoutSetsLeft')}
+      ${between('function isRestSeconds', '// The rest change being made')}
+      ${between('function readBackupExtras', 'function importLogsFromJson')}
+      return { restFor, rememberRest, readRestMemory, loadRestMemory, readBackupExtras, workoutSetNumber };`)(state, storage);
+    return { state, storage, ...api };
+  };
+  const workout = (restSec) => ({ index: 0, exercises: [{ name: 'Bench Press', sets: 3, logIds: [], ...(restSec === undefined ? {} : { restSec }) }] });
+
+  test('falls back to Stats by kind', () => {
+    const t = setup();
+    eq(t.restFor('Bench Press', 1), 180); eq(t.restFor('Lateral Raises'), 90); eq(t.restFor('My own lift'), 90);
+  });
+  test('plan rest counts only in a guided workout', () => {
+    eq(setup({ workout: workout(120) }).restFor('Bench Press', 1), 120);
+    eq(setup({ workout: workout(0) }).restFor('Bench Press', 1), 0);
+    eq(setup({ plan: [{ exercises: [{ name: 'Bench Press', restSec: 120 }] }] }).restFor('Bench Press'), 180);
+  });
+  test('remembered set, then remembered exercise, then plan', () => {
+    const t = setup({ workout: workout(120) });
+    t.rememberRest('bench-press', 150);
+    t.rememberRest('Bench Press', 240, 3);
+    eq(t.restFor('Bench Press', 1), 150); eq(t.restFor('Bench Press', 3), 240);
+    t.rememberRest('Bench Press', 0, 2);
+    eq(t.restFor('Bench Press', 2), 0);
+  });
+  test('all sets clears single sets, except when asked to keep them', () => {
+    const t = setup();
+    t.rememberRest('Bench Press', 240, 3);
+    t.rememberRest('Bench Press', 150, null, true);
+    eq(t.restFor('Bench Press', 3), 240);
+    t.rememberRest('Bench Press', 165);
+    eq(t.restFor('Bench Press', 3), 165);
+  });
+  test('back at the Stats value is forgotten, unless the plan says otherwise', () => {
+    const t = setup();
+    t.rememberRest('Bench Press', 150); t.rememberRest('Bench Press', 180);
+    eq(Object.keys(t.state.restMemory).length, 0);
+    t.state.plan = [{ exercises: [{ name: 'Bench Press', restSec: 120 }] }];
+    t.state.workout = workout(120);
+    t.rememberRest('Bench Press', 180);
+    eq(t.restFor('Bench Press', 1), 180);
+  });
+  test('survives a reload', () => {
+    const t = setup();
+    t.rememberRest('Bench Press', 240, 3);
+    eq(JSON.stringify(t.loadRestMemory()), '{"benchpress":{"sets":{"3":240}}}');
+  });
+  test('bad remembered values are dropped', () => {
+    const t = setup();
+    for (const bad of [null, 'x', 5, [], { a: null }, { a: { all: -1 } }, { a: { all: 601 } }, { a: { all: 1.5, sets: { 0: 60, x: 60, 2: '60' } } }]) {
+      eq(Object.keys(t.readRestMemory(bad)).length, 0);
+    }
+    eq(t.restFor('Constructor'), 90);
+  });
+  test('backup keeps a valid restSec, drops a bad one, and reads old files', () => {
+    const t = setup();
+    const read = (restSec) => t.readBackupExtras({ plan: [{ title: 'A', exercises: [{ name: 'Bench Press', restSec }] }] }).plan[0].exercises[0];
+    eq(read(0).restSec, 0); eq(read(600).restSec, 600);
+    for (const bad of [undefined, null, -15, 615, 90.5, '90']) notOk('restSec' in read(bad));
+    eq(Object.keys(t.readBackupExtras({}).restMemory).length, 0);
+    eq(t.readBackupExtras({ restMemory: { benchpress: { all: 150 } } }).restMemory.benchpress.all, 150);
+  });
+});
+
 // ─── Summary ───────────────────────────────────────────────────────────────
 const total = passed + failed;
 console.log(`\n${'─'.repeat(50)}`);
