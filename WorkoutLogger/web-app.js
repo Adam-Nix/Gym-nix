@@ -186,6 +186,9 @@ const ALERTS_ASKED_KEY = 'just-lift-alerts-asked-v1';
 const WORKOUT_KEY = 'just-lift-active-workout-v1';
 const WORKOUT_MAX_MS = 12 * 60 * 60 * 1000; // a workout left open longer than this is over
 const RIR_KEY = 'just-lift-track-rir-v1';
+const WIDGET_CARD_KEY = 'just-lift-widget-card-v1';
+const WIDGET_ROWS = 20; // no widget is tall enough for more exercises
+const WIDGET_STEPS = 'Hold an empty spot on your home screen, tap Widgets, then find Just Lift.';
 const REST_DEFAULTS = { big: 180, small: 90 };
 const REST_MAX = 600;
 const REST_STEP = 15;
@@ -284,6 +287,8 @@ const state = {
   restEdit: null,
   // Screen-off alerts, Android app only. display/exact: Android has granted it.
   alerts: { supported: false, display: false, exact: false },
+  widget: { supported: false, canAdd: false, added: false }, // Android app only
+  widgetCardSeen: localStorage.getItem(WIDGET_CARD_KEY) === '1',
   workout: null,
   savedAt: -Infinity, // performance.now() of the last saved set
   planEditMode: false,
@@ -466,6 +471,8 @@ async function initializeStorage() {
   render();
   // Only now: a tap that opened the app waits until the plan and logs are here.
   widgetPlugin()?.addListener('start', startFromWidget);
+  widgetPlugin()?.addListener('resume', refreshWidgetInfo); // also after Android's box to add it closes
+  refreshWidgetInfo();
 }
 
 async function saveLogs() {
@@ -577,6 +584,10 @@ function displayToKg(value) {
   if (value == null) return null;
   if (state.unit !== 'lb') return value;
   return Math.round((value / LB_PER_KG) * 1000) / 1000;
+}
+
+function fmtRepRange({ repMin, repMax }) {
+  return repMin === repMax ? String(repMax) : `${repMin}–${repMax}`;
 }
 
 function fmtWeight(kg) {
@@ -993,6 +1004,12 @@ function isActiveWorkoutDay(day) {
   return !!state.workout && state.workout.dayNumber === day.dayNumber && state.workout.title === day.title;
 }
 
+// The weight to start with: the suggestion, or else the last one used.
+function startWeight(ex, target = suggestTarget(ex)) {
+  if (target) return target.weightKg;
+  return (earlierLogs(ex.name)[0] ?? state.logs.find(l => l.exercise_name === ex.name))?.weight_kg;
+}
+
 // Load an exercise into the log form: last weight used, and the target reps.
 function goToWorkoutExercise(index) {
   const ex = state.workout.exercises[index];
@@ -1004,8 +1021,7 @@ function goToWorkoutExercise(index) {
   const started = state.logs.find(l => ex.logIds.includes(l.id));
   // First set: start from the suggestion shown on screen. After that, repeat the last set.
   const target = started ? null : suggestTarget(ex);
-  const last = started ?? earlierLogs(ex.name)[0] ?? state.logs.find(l => l.exercise_name === ex.name);
-  const weightKg = target ? target.weightKg : last?.weight_kg;
+  const weightKg = started ? started.weight_kg : startWeight(ex, target);
   if (weightKg != null) state.form.weightKg = String(kgToDisplay(weightKg));
   const reps = started ? started.reps : target?.reps ?? ex.repMax;
   state.form.reps = reps != null ? String(reps) : '';
@@ -1209,18 +1225,13 @@ function renderRirRow() {
 
 function renderRirSetting() {
   return `
-      <div class="stats-section-block">
-        <div class="stats-section-label">Logging</div>
-        <div class="day-card rest-settings">
           <div class="rest-setting rir-setting">
             <div>
               <div class="rest-setting-label">Reps in reserve (RIR)</div>
               <div class="rir-help">How many more reps you could have done. 0 means none left.</div>
             </div>
             <button class="rir-toggle${state.trackRir ? ' active' : ''}" data-action="toggle-rir" aria-pressed="${state.trackRir}" aria-label="Track reps in reserve (RIR)">${state.trackRir ? 'On' : 'Off'}</button>
-          </div>
-        </div>
-      </div>`;
+          </div>`;
 }
 
 function finishWorkout() {
@@ -1283,6 +1294,12 @@ function widgetPlugin() {
   return window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.HomeWidget : null;
 }
 
+// The weight that will be filled in when this exercise starts.
+function widgetWeight(ex) {
+  const kg = startWeight(ex);
+  return kg > 0 ? `${fmtWeight(kg)} ${state.unit}` : '';
+}
+
 function widgetData() {
   const w = state.workout;
   const next = upcomingPlanDay();
@@ -1291,15 +1308,23 @@ function widgetData() {
   const from = localDateKey(weekStart);
   const days = new Set(state.logs.map(l => localDateKey(new Date(l.logged_at))).filter(key => key >= from && !key.includes('N')));
   const total = w ? w.exercises.reduce((n, ex) => n + ex.sets, 0) : 0;
+  const row = (ex) => ({ name: ex.name.slice(0, 60), plan: `${ex.sets} × ${fmtRepRange(ex)}` });
   return {
-    next: next && { title: (next.title.trim() || `Day ${next.dayNumber}`).slice(0, 80), exercises: next.exercises.length },
-    workout: w && { title: (w.title.trim() || `Day ${w.dayNumber}`).slice(0, 80), done: total - workoutSetsLeft(), total, until: w.startedAt + WORKOUT_MAX_MS },
+    next: next && {
+      title: (next.title.trim() || `Day ${next.dayNumber}`).slice(0, 80), exercises: next.exercises.length,
+      list: next.exercises.slice(0, WIDGET_ROWS).map(ex => ({ ...row(ex), weight: widgetWeight(ex) })),
+    },
+    workout: w && {
+      title: (w.title.trim() || `Day ${w.dayNumber}`).slice(0, 80), done: total - workoutSetsLeft(), total, until: w.startedAt + WORKOUT_MAX_MS,
+      now: w.index, list: w.exercises.slice(0, WIDGET_ROWS).map(ex => ({ ...row(ex), done: workoutSetsDone(ex), sets: ex.sets })),
+    },
     days: [...days].sort(),
     streak: getWorkoutStreak(),
   };
 }
 
 let widgetSent = '';
+let widgetTimer = null;
 function updateWidget() {
   const plugin = widgetPlugin();
   if (!plugin || state.loading) return;
@@ -1307,6 +1332,60 @@ function updateWidget() {
   if (data === widgetSent) return;
   widgetSent = data;
   plugin.update({ data }).catch(() => { widgetSent = ''; });
+}
+
+// Can the app offer to add the widget, and is it on the home screen already?
+async function refreshWidgetInfo() {
+  const plugin = widgetPlugin();
+  if (!plugin) return;
+  const before = JSON.stringify(state.widget);
+  try {
+    const { canAdd, added } = await plugin.info();
+    state.widget = { supported: true, canAdd, added };
+  } catch (err) { console.warn('Could not read widget info', err); }
+  if (JSON.stringify(state.widget) !== before && (state.activeTab === TAB.stats || state.activeTab === TAB.plan)) render();
+}
+
+function addWidget() {
+  dismissWidgetCard();
+  // Android shows its own box to place it. refreshWidgetInfo() runs when that closes.
+  widgetPlugin()?.add().catch(() => showError(`Couldn't add it from here. ${WIDGET_STEPS}`));
+}
+
+function dismissWidgetCard() {
+  state.widgetCardSeen = true;
+  localStorage.setItem(WIDGET_CARD_KEY, '1');
+}
+
+// Shown once, after the first finished workout.
+function renderWidgetCard() {
+  const { supported, canAdd, added } = state.widget;
+  if (!supported || added || state.widgetCardSeen || state.workout || !state.plan.some(d => d.lastDone)) return '';
+  return `
+      <div class="widget-card">
+        <div class="widget-card-title">See your next workout on your home screen</div>
+        ${canAdd ? `
+        <div class="widget-card-btns">
+          <button class="start-btn" data-action="add-widget">Add widget</button>
+          <button class="widget-card-later" data-action="dismiss-widget-card">Not now</button>
+        </div>` : `
+        <div class="widget-card-text">${WIDGET_STEPS}</div>
+        <div class="widget-card-btns"><button class="widget-card-later" data-action="dismiss-widget-card">Got it</button></div>`}
+      </div>`;
+}
+
+function renderWidgetSetting() {
+  const { supported, canAdd, added } = state.widget;
+  if (!supported) return '';
+  const help = added ? 'On your home screen. Hold and drag its edge to see more.' : canAdd ? 'See your next workout without opening the app.' : WIDGET_STEPS;
+  return `
+          <div class="rest-setting rir-setting">
+            <div>
+              <div class="rest-setting-label">Home screen widget</div>
+              <div class="rir-help">${help}</div>
+            </div>
+            ${canAdd && !added ? '<button class="rir-toggle active" data-action="add-widget" aria-label="Add the home screen widget">Add</button>' : ''}
+          </div>`;
 }
 
 // Start or Resume was tapped on the widget. startWorkout() asks before it ends another one.
@@ -3039,6 +3118,7 @@ function renderPlan(stats) {
     ` : ''}
 
     <div class="section-stack">
+      ${editMode ? '' : renderWidgetCard()}
       ${state.plan.length === 0 && !editMode ? `
         <div class="empty-state">
           <div class="empty-icon">📋</div>
@@ -3120,7 +3200,7 @@ function renderBestSet(comparison) {
 function renderGoal() {
   const ex = targetWorkoutExercise();
   const last = earlierLogs(ex.name)[0];
-  const reps = ex.repMin === ex.repMax ? ex.repMax : `${ex.repMin}–${ex.repMax}`;
+  const reps = fmtRepRange(ex);
   return `
       <div class="log-goal">
         <div class="goal-line">${last ? `<span>Last: <b>${setSummary(last)}</b></span>` : ''}<span>Goal: <b>${reps} reps</b></span></div>
@@ -3468,49 +3548,18 @@ function renderStats() {
   const selected = state.statsProgressExercise;
 
   return `
-    <div class="page-header">
+    <div class="page-header stats-header">
       <div class="page-title">Stats</div>
+      <button class="settings-btn" data-action="go-to-settings" aria-label="Go to settings">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 7.2 19.7l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.3 7.2l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.8 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
     <div class="stats-sections">
-      <div class="stats-section-block">
-        <div class="stats-section-label">Units</div>
-        <div class="unit-btns">
-          <button class="unit-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg">Kilograms (kg)</button>
-          <button class="unit-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb">Pounds (lb)</button>
-        </div>
-      </div>
-
-      <div class="stats-section-block">
-        <div class="stats-section-label">Rest Timer</div>
-        <div class="day-card rest-settings">
-          ${renderRestSetting('big', 'Big lifts')}
-          ${renderRestSetting('small', 'Accessories')}
-          ${renderAlertSetting()}
-        </div>
-      </div>
-      ${renderRirSetting()}
-
       <div class="stats-section-block">
         <div class="stats-section-label">Workouts per Week</div>
         <div class="day-card">
           <div style="padding: 1rem 1.1rem 0.85rem;">
             ${renderWorkoutsPerWeekChart()}
-          </div>
-        </div>
-      </div>
-
-      <div class="stats-section-block">
-        <div class="stats-section-label">Plate Calculator</div>
-        <div class="day-card">
-          <div style="padding: 1rem 1.1rem 0.85rem;">
-            <div class="plate-calc-row">
-              <input class="input-field plate-weight-input" data-field="plateWeight" id="plateWeightInput"
-                     value="${escapeHtml(state.form.plateWeight)}" inputmode="decimal" placeholder="Target weight ${state.unit}" />
-              <div class="bar-btns">
-                ${BAR_OPTIONS[state.unit].map(w => `<button class="bar-btn${state.form.barWeight === w ? ' active' : ''}" data-action="set-bar-weight" data-weight="${w}">${w}${state.unit} bar</button>`).join('')}
-              </div>
-            </div>
-            <div id="plateResult">${renderPlateResult()}</div>
           </div>
         </div>
       </div>
@@ -3563,6 +3612,40 @@ function renderStats() {
                   </div>`).join('')}
               </div>` : `<div class="chart-empty">No weight logged yet — enter your weight above.</div>`}
           </div>
+        </div>
+      </div>
+
+      <div class="stats-section-block">
+        <div class="stats-section-label">Plate Calculator</div>
+        <div class="day-card">
+          <div style="padding: 1rem 1.1rem 0.85rem;">
+            <div class="plate-calc-row">
+              <input class="input-field plate-weight-input" data-field="plateWeight" id="plateWeightInput"
+                     value="${escapeHtml(state.form.plateWeight)}" inputmode="decimal" placeholder="Target weight ${state.unit}" />
+              <div class="bar-btns">
+                ${BAR_OPTIONS[state.unit].map(w => `<button class="bar-btn${state.form.barWeight === w ? ' active' : ''}" data-action="set-bar-weight" data-weight="${w}">${w}${state.unit} bar</button>`).join('')}
+              </div>
+            </div>
+            <div id="plateResult">${renderPlateResult()}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats-section-block" id="settings">
+        <div class="stats-section-label">Settings</div>
+        <div class="day-card rest-settings">
+          <div class="rest-setting">
+            <span class="rest-setting-label">Units</span>
+            <div class="unit-switch" role="group" aria-label="Units">
+              <button class="unit-switch-btn${state.unit === 'kg' ? ' active' : ''}" data-action="set-unit" data-unit="kg" aria-pressed="${state.unit === 'kg'}">kg</button>
+              <button class="unit-switch-btn${state.unit === 'lb' ? ' active' : ''}" data-action="set-unit" data-unit="lb" aria-pressed="${state.unit === 'lb'}">lb</button>
+            </div>
+          </div>
+          ${renderRestSetting('big', 'Rest, big lifts')}
+          ${renderRestSetting('small', 'Rest, accessories')}
+          ${renderAlertSetting()}
+          ${renderRirSetting()}
+          ${renderWidgetSetting()}
         </div>
       </div>
 
@@ -3626,7 +3709,9 @@ function render() {
   if (step) steps.scrollLeft += step.getBoundingClientRect().left - steps.getBoundingClientRect().left - 24;
   updateBottomNav();
   updateTimerBar();
-  updateWidget();
+  // A moment later, so it never slows down a tap. Leaving the app also updates it.
+  clearTimeout(widgetTimer);
+  widgetTimer = setTimeout(updateWidget, 300);
 }
 
 // ===== EVENT HANDLERS =====
@@ -3905,6 +3990,9 @@ document.addEventListener('click', (event) => {
   if (action === 'welcome-back') {
     state.onboardingStep = Math.max(0, state.onboardingStep - 1); render(); return;
   }
+  if (action === 'add-widget') { addWidget(); render(); return; }
+  if (action === 'dismiss-widget-card') { dismissWidgetCard(); render(); return; }
+  if (action === 'go-to-settings') { document.getElementById('settings')?.scrollIntoView({ behavior: 'smooth' }); return; }
   if (action === 'replay-tutorial') {
     state.showWelcome = true; state.onboardingStep = 1; state.showWelcomeFeatures = false;
     render(); return;

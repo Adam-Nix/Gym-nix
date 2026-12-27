@@ -8,4 +8,5 @@
     <color name="widget_text">#FFFFFF</color>
     <color name="widget_text_soft">#AEAEB2</color>
     <color name="widget_green">#30D158</color>
+    <color name="widget_line">#3A3A3C</color>
 </resources>

@@ -7,13 +7,15 @@
 
     <!-- Home screen widget -->
     <string name="widget_name">Next workout</string>
-    <string name="widget_description">Your next workout and this week, with a Start button.</string>
+    <string name="widget_description">Your next workout, with a Start button. Make it bigger to see the exercises.</string>
     <string name="widget_next">Next: %1$s</string>
     <string name="widget_next_short">Up next</string>
     <string name="widget_sets">%1$d of %2$d sets</string>
     <string name="widget_week">%1$d this week</string>
     <string name="widget_streak">%1$d day streak</string>
     <string name="widget_joined">%1$s · %2$s</string>
+    <string name="widget_more">+%1$d more</string>
+    <string name="widget_done">Done</string>
     <string name="widget_start">Start</string>
     <string name="widget_resume">Resume</string>
     <string name="widget_start_label">Start %1$s</string>

@@ -9,8 +9,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.style.StyleSpan;
 import android.util.SizeF;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -39,7 +42,19 @@ public class HomeWidget extends AppWidgetProvider {
     // Smallest widget size in dp for each layout.
     private static final int WIDE = 250;
     private static final int TWO_LINES = 56;
-    private static final int TALL = 116;
+    private static final int TALL = 118;
+
+    // Height in dp of the parts of widget_tall and widget_tall_narrow, a little rounded up.
+    private static final int HEADER = 68; // with the space above and below everything
+    private static final int BUTTON_BELOW = 44;
+    private static final int BAR = 10;
+    private static final int ROW = 25;
+    private static final int FOOT = 26;
+    private static final int FOOT_NARROW = 44;
+
+    // The sizes made for Android 12 and newer: one more exercise fits in each. It takes 16 at most.
+    private static final int[] HEIGHTS_WIDE = { 0, TWO_LINES, TALL, 143, 168, 193, 218, 243, 293, 343 };
+    private static final int[] HEIGHTS_NARROW = { 0, TWO_LINES, TALL, 137, 162, 212 };
 
     // ----- Data -----
 
@@ -65,6 +80,10 @@ public class HomeWidget extends AppWidgetProvider {
         String button; // null: no button
         String buttonLabel;
         boolean resume;
+        int done;
+        int total;
+        int current; // the exercise the user is on
+        JSONArray list = new JSONArray(); // exercises; stays empty after an update until the app is opened
         long changesAt; // when the content is out of date
 
         Content(Context context, long now) {
@@ -104,6 +123,10 @@ public class HomeWidget extends AppWidgetProvider {
                 button = res.getString(R.string.widget_resume);
                 buttonLabel = res.getString(R.string.widget_resume_label, title);
                 resume = true;
+                done = workout.optInt("done");
+                total = workout.optInt("total");
+                current = workout.optInt("now");
+                if (workout.optJSONArray("list") != null) list = workout.optJSONArray("list");
                 long until = workout.optLong("until");
                 changesAt = changesAt == 0 ? until : Math.min(changesAt, until);
                 return;
@@ -122,6 +145,7 @@ public class HomeWidget extends AppWidgetProvider {
             shortSub = res.getString(R.string.widget_next_short);
             button = res.getString(R.string.widget_start);
             buttonLabel = res.getString(R.string.widget_start_label, shortTitle);
+            if (next.optJSONArray("list") != null) list = next.optJSONArray("list");
         }
     }
 
@@ -215,11 +239,8 @@ public class HomeWidget extends AppWidgetProvider {
         if (Build.VERSION.SDK_INT >= 31) {
             // Android picks the largest one that fits.
             Map<SizeF, RemoteViews> bySize = new LinkedHashMap<>();
-            for (int width : new int[] { 0, WIDE }) {
-                for (int height : new int[] { 0, TWO_LINES, TALL }) {
-                    bySize.put(new SizeF(width * text, height * text), views(context, content, width, height));
-                }
-            }
+            for (int height : HEIGHTS_NARROW) bySize.put(new SizeF(0, height * text), views(context, content, 0, height));
+            for (int height : HEIGHTS_WIDE) bySize.put(new SizeF(WIDE * text, height * text), views(context, content, WIDE, height));
             return new RemoteViews(bySize);
         }
         // Older Android gives the size for each way of holding the phone.
@@ -233,20 +254,18 @@ public class HomeWidget extends AppWidgetProvider {
     private static RemoteViews views(Context context, Content content, float width, float height) {
         boolean tall = height >= TALL;
         boolean wide = width >= WIDE;
-        RemoteViews views = new RemoteViews(context.getPackageName(), tall ? R.layout.widget_tall : R.layout.widget_row);
-        boolean twoLines = height >= TWO_LINES;
-        boolean shortText = !wide && !tall;
-        views.setTextViewText(R.id.widget_title, shortText ? content.shortTitle : content.title);
-        String sub = shortText ? content.shortSub : content.sub;
+        int layout = !tall ? R.layout.widget_row : wide ? R.layout.widget_tall : R.layout.widget_tall_narrow;
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
+        String sub = wide ? content.sub : content.shortSub;
         if (tall) {
-            views.setTextViewText(R.id.widget_week, wide ? content.weekLong : content.week);
-            views.setTextViewText(R.id.widget_streak, content.streak);
-            views.setViewVisibility(R.id.widget_week, content.week.isEmpty() ? View.GONE : View.VISIBLE);
-            views.setViewVisibility(R.id.widget_streak, content.streak.isEmpty() ? View.GONE : View.VISIBLE);
+            // The title is short here: "Up next" is on the line below it.
+            if (wide && content.button != null && !content.resume) sub = context.getString(R.string.widget_joined, content.shortSub, content.sub);
+            fillTall(context, views, content, wide, height);
         } else {
             if (wide && content.button != null) sub = context.getString(R.string.widget_joined, sub, content.week);
-            views.setViewVisibility(R.id.widget_sub, twoLines ? View.VISIBLE : View.GONE);
+            views.setViewVisibility(R.id.widget_sub, height >= TWO_LINES ? View.VISIBLE : View.GONE);
         }
+        views.setTextViewText(R.id.widget_title, wide && !tall ? content.title : content.shortTitle);
         views.setTextViewText(R.id.widget_sub, sub);
 
         views.setContentDescription(android.R.id.background, context.getString(R.string.widget_label, content.title, content.sub, content.weekLong));
@@ -260,6 +279,96 @@ public class HomeWidget extends AppWidgetProvider {
             views.setOnClickPendingIntent(R.id.widget_button, startIntent(context, content.resume));
         }
         return views;
+    }
+
+    /** The exercises, as many as fit, and this week below them if there is room left. */
+    private static void fillTall(Context context, RemoteViews views, Content content, boolean wide, float height) {
+        float room = height - HEADER;
+        if (!wide && content.button != null) room -= BUTTON_BELOW;
+        views.setViewVisibility(R.id.widget_bar, content.resume ? View.VISIBLE : View.GONE);
+        if (content.resume) {
+            room -= BAR;
+            views.setProgressBar(R.id.widget_bar, content.total, content.done, false);
+        }
+
+        int count = content.list.length();
+        int lines = Math.max(0, (int) (room / ROW));
+        int shown = Math.min(count, lines);
+        // The last line says how many more there are, unless that leaves only one exercise.
+        if (count > lines && lines > 2) shown--;
+        // In a workout: from the exercise before the current one, so what is done scrolls away.
+        int first = Math.max(0, Math.min(content.current - (shown > 1 ? 1 : 0), count - shown));
+        int more = count - first - shown;
+        if (more == 0 && shown < Math.min(count, lines)) {
+            shown++;
+            first--;
+        }
+        views.removeAllViews(R.id.widget_rows);
+        for (int i = first; i < first + shown; i++) views.addView(R.id.widget_rows, exercise(context, content, i, wide));
+        if (more > 0 && shown < lines) {
+            RemoteViews line = new RemoteViews(context.getPackageName(), R.layout.widget_item);
+            line.setViewVisibility(R.id.widget_item_tick, View.GONE);
+            line.setTextViewText(R.id.widget_item_name, context.getString(R.string.widget_more, more));
+            line.setTextColor(R.id.widget_item_name, context.getColor(R.color.widget_text_soft));
+            line.setViewVisibility(R.id.widget_item_sets, View.GONE);
+            line.setViewVisibility(R.id.widget_item_weight, View.GONE);
+            views.addView(R.id.widget_rows, line);
+        }
+
+        boolean foot = !content.week.isEmpty() && count <= lines && room - count * ROW >= (wide ? FOOT : FOOT_NARROW);
+        views.setViewVisibility(R.id.widget_foot, foot ? View.VISIBLE : View.GONE);
+        views.setTextViewText(R.id.widget_week, wide ? content.weekLong : content.week);
+        views.setTextViewText(R.id.widget_streak, content.streak);
+    }
+
+    private static RemoteViews exercise(Context context, Content content, int index, boolean wide) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_item);
+        JSONObject item = content.list.optJSONObject(index);
+        if (item == null) item = new JSONObject();
+        CharSequence name = item.optString("name");
+        String sets = item.optString("plan");
+        String weight = item.optString("weight");
+        if (content.resume) {
+            int done = item.optInt("done");
+            int total = item.optInt("sets");
+            boolean finished = done >= total;
+            boolean current = index == content.current && !finished;
+            if (finished) sets = context.getString(R.string.widget_done);
+            else if (current || done > 0) sets = context.getString(R.string.widget_sets, done, total);
+            if (current) {
+                SpannableString bold = new SpannableString(name);
+                bold.setSpan(new StyleSpan(Typeface.BOLD), 0, name.length(), 0);
+                name = bold;
+                views.setTextColor(R.id.widget_item_sets, context.getColor(R.color.widget_green));
+            }
+            if (finished) views.setTextColor(R.id.widget_item_name, context.getColor(R.color.widget_text_soft));
+            views.setImageViewResource(R.id.widget_item_tick, finished ? R.drawable.widget_tick_done : current ? R.drawable.widget_tick_now : R.drawable.widget_tick_todo);
+        } else {
+            views.setViewVisibility(R.id.widget_item_tick, View.GONE);
+        }
+        views.setTextViewText(R.id.widget_item_name, name);
+        views.setTextViewText(R.id.widget_item_sets, sets);
+        views.setTextViewText(R.id.widget_item_weight, weight);
+        views.setViewVisibility(R.id.widget_item_sets, wide ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_item_weight, !wide || content.resume ? View.GONE : weight.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        return views;
+    }
+
+    // ----- Adding it from the app -----
+
+    static boolean canAdd(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        return Build.VERSION.SDK_INT >= 26 && manager != null && manager.isRequestPinAppWidgetSupported();
+    }
+
+    static boolean isAdded(Context context) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        return manager != null && manager.getAppWidgetIds(new ComponentName(context, HomeWidget.class)).length > 0;
+    }
+
+    /** Asks the home screen app to show its own box for adding the widget. False if it can't. */
+    static boolean requestAdd(Context context) {
+        return Build.VERSION.SDK_INT >= 26 && canAdd(context) && AppWidgetManager.getInstance(context).requestPinAppWidget(new ComponentName(context, HomeWidget.class), null, null);
     }
 
     // ----- Events from Android -----

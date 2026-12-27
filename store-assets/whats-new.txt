@@ -1,8 +1,4 @@
-• Each press now logs one set, and you can see which sets are done
-• Suggests your next weight, with warm-up sets
-• Rest time for each exercise, remembered for next time
-• Supersets
-• Optional: reps left in the tank, body fat and muscle
-• Clearer charts
-• Home screen widget: see your next workout and start it with one tap
+• Bigger home screen widget: drag it down to see your exercises, sets and weights, and tick them off as you train
+• Add the widget straight from the app
+• Stats now starts with your progress. Units, rest times and other settings are together at the bottom, or tap the gear
 Thanks to our testers for the ideas!
