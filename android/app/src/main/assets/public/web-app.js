@@ -187,7 +187,6 @@ const WORKOUT_KEY = 'just-lift-active-workout-v1';
 const WORKOUT_MAX_MS = 12 * 60 * 60 * 1000; // a workout left open longer than this is over
 const RIR_KEY = 'just-lift-track-rir-v1';
 const WIDGET_CARD_KEY = 'just-lift-widget-card-v1';
-const WIDGET_ROWS = 20; // no widget is tall enough for more exercises
 const WIDGET_STEPS = 'Hold an empty spot on your home screen, tap Widgets, then find Just Lift.';
 const REST_DEFAULTS = { big: 180, small: 90 };
 const REST_MAX = 600;
@@ -1294,10 +1293,17 @@ function widgetPlugin() {
   return window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins.HomeWidget : null;
 }
 
-// The weight that will be filled in when this exercise starts.
-function widgetWeight(ex) {
-  const kg = startWeight(ex);
-  return kg > 0 ? `${fmtWeight(kg)} ${state.unit}` : '';
+// The weights that will be filled in when this day starts. That is after the running
+// workout, if there is one, so its sets count too.
+function widgetWeights(day) {
+  const running = state.workout;
+  state.workout = null;
+  try {
+    return day.exercises.map(ex => {
+      const kg = startWeight(ex);
+      return kg > 0 ? `${kgToDisplay(kg)} ${state.unit}` : '';
+    });
+  } finally { state.workout = running; }
 }
 
 function widgetData() {
@@ -1308,15 +1314,16 @@ function widgetData() {
   const from = localDateKey(weekStart);
   const days = new Set(state.logs.map(l => localDateKey(new Date(l.logged_at))).filter(key => key >= from && !key.includes('N')));
   const total = w ? w.exercises.reduce((n, ex) => n + ex.sets, 0) : 0;
+  const weights = next ? widgetWeights(next) : [];
   const row = (ex) => ({ name: ex.name.slice(0, 60), plan: `${ex.sets} × ${fmtRepRange(ex)}` });
   return {
     next: next && {
       title: (next.title.trim() || `Day ${next.dayNumber}`).slice(0, 80), exercises: next.exercises.length,
-      list: next.exercises.slice(0, WIDGET_ROWS).map(ex => ({ ...row(ex), weight: widgetWeight(ex) })),
+      list: next.exercises.map((ex, i) => ({ ...row(ex), weight: weights[i] })),
     },
     workout: w && {
       title: (w.title.trim() || `Day ${w.dayNumber}`).slice(0, 80), done: total - workoutSetsLeft(), total, until: w.startedAt + WORKOUT_MAX_MS,
-      now: w.index, list: w.exercises.slice(0, WIDGET_ROWS).map(ex => ({ ...row(ex), done: workoutSetsDone(ex), sets: ex.sets })),
+      now: w.index, list: w.exercises.map(ex => ({ ...row(ex), done: workoutSetsDone(ex), sets: ex.sets })),
     },
     days: [...days].sort(),
     streak: getWorkoutStreak(),
@@ -3027,7 +3034,7 @@ function renderDayCard(day) {
           return `${supersetOpen(day.exercises, i)}<div class="ex-row">
             <div>
               <div class="ex-name">${escapeHtml(ex.name)}</div>
-              <div class="ex-sub">${ex.sets} sets · ${ex.repMin}–${ex.repMax} reps${hasOwnRest(ex) ? ` · ${ownRestText(ex)}` : ''}</div>
+              <div class="ex-sub">${ex.sets} sets · ${fmtRepRange(ex)} reps${hasOwnRest(ex) ? ` · ${ownRestText(ex)}` : ''}</div>
             </div>
             <span class="ex-tag ${cat === 'Big' ? 'big' : 'small'}">${cat}</span>
           </div>${supersetClose(day.exercises, i)}`;
@@ -3595,7 +3602,7 @@ function renderStats() {
               <input class="weight-input" data-field="bodyWeightKg"
                      value="${escapeHtml(state.form.bodyWeightKg)}"
                      inputmode="decimal"
-                     placeholder="${todayEntry ? `Today: ${kgToDisplay(todayEntry.kg)} ${state.unit} — update` : `Enter weight in ${state.unit}`}" />
+                     placeholder="${todayEntry ? `Today: ${fmtWeight(todayEntry.kg)} ${state.unit} — update` : `Enter weight in ${state.unit}`}" />
               <button class="weight-log-btn" data-action="log-body-weight">Log</button>
             </div>
             ${renderBodyExtras(todayEntry)}
@@ -3605,7 +3612,7 @@ function renderStats() {
                 ${recent.map(e => `
                   <div class="weight-entry-row">
                     <span class="weight-entry-date">${escapeHtml(formatShortDate(e.date))}${e.date === todayStr ? ' · Today' : ''}${renderBodyEntryExtras(e)}</span>
-                    <span class="weight-entry-kg">${kgToDisplay(e.kg)} ${state.unit}</span>
+                    <span class="weight-entry-kg">${fmtWeight(e.kg)} ${state.unit}</span>
                     <button class="icon-btn delete" data-action="delete-body-weight" data-date="${escapeHtml(e.date)}" title="Delete">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                     </button>

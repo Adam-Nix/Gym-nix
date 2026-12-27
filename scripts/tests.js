@@ -1274,11 +1274,11 @@ group('Stats charts, body fat and muscle', () => {
 // Also run against the real source.
 group('Home screen widget', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../WorkoutLogger/web-app.js'), 'utf8');
-  const names = ['localDateKey', 'getWorkoutStreak', 'getStats', 'workoutSetsDone', 'workoutSetsLeft', 'planDayOf', 'rememberTrainedDay', 'endForgottenWorkout', 'nextPlanDay', 'upcomingPlanDay', 'fmtRepRange', 'widgetWeight', 'widgetData', 'removeDayFromPlan', 'readBackupExtras'];
+  const names = ['localDateKey', 'getWorkoutStreak', 'getStats', 'workoutSetsDone', 'workoutSetsLeft', 'planDayOf', 'rememberTrainedDay', 'endForgottenWorkout', 'nextPlanDay', 'upcomingPlanDay', 'fmtRepRange', 'widgetWeights', 'widgetData', 'removeDayFromPlan', 'readBackupExtras'];
   const code = names.map(n => src.match(new RegExp(`function ${n}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
   const real = (state, stored = null) => new Function('state', 'localStorage', `
-    const WORKOUT_MAX_MS = 12 * 3600e3, WORKOUT_KEY = 'w', WIDGET_ROWS = 20;
-    const startWeight = (ex) => ex.kg, fmtWeight = String;
+    const WORKOUT_MAX_MS = 12 * 3600e3, WORKOUT_KEY = 'w';
+    const startWeight = (ex) => ex.kg, kgToDisplay = (kg) => kg;
     const savePlanToDb = () => Promise.resolve(), saveWorkout = () => {}, render = () => {}, confirm = () => true;
     const readRestMemory = () => ({}), isRestSeconds = () => false;
     ${code}; return { ${names.join(', ')} };`)({ plan: [], logs: [], workout: null, unit: 'kg', ...state }, { getItem: () => stored });
@@ -1393,10 +1393,22 @@ group('Whole app (real source)', () => {
       eq(list[0].weight, unit === 'kg' ? '82.5 kg' : '180 lb'); ok(list[1].weight); eq(list[2].weight, '');
     }
   });
-  test('widget data stays small with a huge plan day', () => {
+  test('widget weight counts the sets of a workout that is never finished', () => {
+    const app = boot({ plan: plan('Bench Press') });
+    app.state.logs = ['a', 'b', 'c'].map(id => set(id, 'Bench Press', 61.25, 8));
+    eq(app.run('widgetData()').next.list[0].weight, '62.5 kg');
+    app.run('startWorkout(1)');
+    for (let i = 0; i < 3; i++) app.log({ weightKg: '80', reps: '8' });
+    const { workout } = app.state;
+    const { weight } = app.run('widgetData()').next.list[0];
+    ok(app.state.workout === workout); eq(weight, '82.5 kg');
+    app.state.workout = null; app.run('startWorkout(1)');
+    eq(`${app.state.form.weightKg} kg`, weight);
+  });
+  test('widget data with a huge plan day', () => {
     const app = boot({ plan: plan(...Array.from({ length: 60 }, (_, i) => `${'x'.repeat(200)}${i}`)) });
     const { list, exercises } = app.run('widgetData()').next;
-    eq([list.length, exercises, list[0].name.length], [20, 60, 60]);
+    eq([list.length, exercises, list[0].name.length], [60, 60, 60]);
   });
   test('the widget card: only in the app, after a workout, once', () => {
     const app = boot({ plan: plan('Bench Press') });

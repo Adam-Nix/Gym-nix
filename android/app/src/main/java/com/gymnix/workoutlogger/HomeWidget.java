@@ -326,6 +326,7 @@ public class HomeWidget extends AppWidgetProvider {
         JSONObject item = content.list.optJSONObject(index);
         if (item == null) item = new JSONObject();
         CharSequence name = item.optString("name");
+        boolean showSets = wide;
         String sets = item.optString("plan");
         String weight = item.optString("weight");
         if (content.resume) {
@@ -334,11 +335,12 @@ public class HomeWidget extends AppWidgetProvider {
             boolean finished = done >= total;
             boolean current = index == content.current && !finished;
             if (finished) sets = context.getString(R.string.widget_done);
-            else if (current || done > 0) sets = context.getString(R.string.widget_sets, done, total);
+            else if (current || done > 0) sets = context.getString(wide ? R.string.widget_sets : R.string.widget_sets_short, done, total);
             if (current) {
                 SpannableString bold = new SpannableString(name);
                 bold.setSpan(new StyleSpan(Typeface.BOLD), 0, name.length(), 0);
                 name = bold;
+                showSets = true;
                 views.setTextColor(R.id.widget_item_sets, context.getColor(R.color.widget_green));
             }
             if (finished) views.setTextColor(R.id.widget_item_name, context.getColor(R.color.widget_text_soft));
@@ -349,7 +351,7 @@ public class HomeWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_item_name, name);
         views.setTextViewText(R.id.widget_item_sets, sets);
         views.setTextViewText(R.id.widget_item_weight, weight);
-        views.setViewVisibility(R.id.widget_item_sets, wide ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.widget_item_sets, showSets ? View.VISIBLE : View.GONE);
         views.setViewVisibility(R.id.widget_item_weight, !wide || content.resume ? View.GONE : weight.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         return views;
     }
