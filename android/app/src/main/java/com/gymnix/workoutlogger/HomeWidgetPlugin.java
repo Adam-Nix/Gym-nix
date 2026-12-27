@@ -26,6 +26,25 @@ public class HomeWidgetPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void info(PluginCall call) {
+        JSObject info = new JSObject();
+        info.put("canAdd", HomeWidget.canAdd(getContext()));
+        info.put("added", HomeWidget.isAdded(getContext()));
+        call.resolve(info);
+    }
+
+    @PluginMethod
+    public void add(PluginCall call) {
+        if (HomeWidget.requestAdd(getContext())) call.resolve();
+        else call.reject("The home screen can't add widgets for apps");
+    }
+
+    @Override
+    protected void handleOnResume() {
+        notifyListeners("resume", new JSObject());
+    }
+
     /** Called for a cold start as well as when the app is already open. */
     @Override
     protected void handleOnNewIntent(Intent intent) {

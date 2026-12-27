@@ -2009,29 +2009,6 @@ a.help-link {
   color: var(--blue);
 }
 
-.unit-btns {
-  display: flex;
-  gap: 0.6rem;
-}
-
-.unit-btn {
-  flex: 1;
-  background: var(--surface);
-  border-radius: var(--r-lg);
-  padding: 0.85rem;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text2);
-  cursor: pointer;
-  text-align: center;
-  transition: background 120ms, color 120ms;
-}
-
-.unit-btn.active {
-  background: var(--blue-bg);
-  color: var(--blue);
-}
-
 .weight-form {
   display: flex;
   gap: 0.6rem;
@@ -2493,3 +2470,20 @@ body.timer-active .app-shell { padding-bottom: 5.5rem; }
 .workout-finish-btn, .input-row .unit-switch-btn, .log-stack .undo-btn { position: relative; }
 .workout-finish-btn::after, .input-row .unit-switch-btn::after, .log-stack .undo-btn::after { content: ''; position: absolute; inset: -8px 0; }
 .log-stack .undo-btn::after { inset: -12px; }
+
+/* ===== STATS HEADER AND SETTINGS ===== */
+.stats-header { display: flex; justify-content: space-between; align-items: center; }
+.settings-btn { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text2); cursor: pointer; }
+.settings-btn:active { opacity: 0.6; }
+#settings { scroll-margin-top: 1rem; }
+.rest-setting .unit-switch { margin-right: 0; }
+.rest-setting .unit-switch-btn { min-width: 3.1rem; min-height: 2.5rem; font-size: 0.9rem; }
+
+/* ===== WIDGET CARD (Plan, shown once) ===== */
+.widget-card { background: var(--surface); border-radius: var(--r-xl); padding: 1rem 1.1rem 0.85rem; }
+.widget-card-title { font-weight: 700; }
+.widget-card-text { margin-top: 0.3rem; font-size: 0.85rem; color: var(--text2); }
+.widget-card-btns { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
+.widget-card-btns .start-btn { min-height: 40px; padding: 0 1rem; font-size: 0.88rem; }
+.widget-card-later:only-child { padding-left: 0; }
+.widget-card-later { min-height: 40px; padding: 0 0.75rem; font-size: 0.88rem; font-weight: 600; color: var(--text2); cursor: pointer; }
