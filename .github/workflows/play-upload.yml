@@ -63,6 +63,11 @@ jobs:
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PROPERTIES" ]; then
             echo "::error::Add the secrets ANDROID_KEYSTORE_BASE64 and KEYSTORE_PROPERTIES first. See docs/play-upload.md"; exit 1
           fi
+          # Logs of a public repository are public. Hide the bare passwords too, not only the whole secret.
+          # Both as written and without the backslashes a .properties file can hold.
+          printf '%s\n' "$KEYSTORE_PROPERTIES" | tr -d '\r' \
+            | sed -n 's/^[[:space:]]*\(storePassword\|keyPassword\)[[:space:]]*[=:][[:space:]]*\(..*\)$/\2/p' \
+            | sed 'p; s/\\\(.\)/\1/g' | sed 's/%/%25/g; s/^/::add-mask::/'
           umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode --ignore-garbage > "$RUNNER_TEMP/upload.keystore"
           # Same file as on the PC, but pointing at the key on this machine.
