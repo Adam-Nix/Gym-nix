@@ -1382,6 +1382,12 @@ group('Whole app (real source)', () => {
   const plan = (...names) => [{ dayNumber: 1, title: 'A', exercises: names.map(name => ({ name, sets: 3, repMin: 6, repMax: 8, category: 'Big' })) }];
   const custom = (app, ...names) => { app.state.customExercises = names.map(name => ({ name, category: 'Small', equipment: 'Other', custom: true })); app.run('rebuildCatalog()'); };
 
+  test('Stats ends with the version, only when the app knows it', () => {
+    const app = boot();
+    notOk(app.run('renderStats()').includes('app-version'));
+    app.state.appVersion = '1.8';
+    ok(app.run('renderStats()').includes('<div class="app-version">Just Lift 1.8</div>'));
+  });
   test('widget weight is what the log form starts with, in either unit', () => {
     for (const unit of ['kg', 'lb']) {
       const app = boot({ plan: plan('Bench Press', 'Squats', 'Plank'), unit });

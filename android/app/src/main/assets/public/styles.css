@@ -2476,6 +2476,7 @@ body.timer-active .app-shell { padding-bottom: 5.5rem; }
 .settings-btn { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--text2); cursor: pointer; }
 .settings-btn:active { opacity: 0.6; }
 #settings { scroll-margin-top: 1rem; }
+.app-version { text-align: center; font-size: 0.75rem; color: var(--text2); }
 .rest-setting .unit-switch { margin-right: 0; }
 .rest-setting .unit-switch-btn { min-width: 3.1rem; min-height: 2.5rem; font-size: 0.9rem; }
 
