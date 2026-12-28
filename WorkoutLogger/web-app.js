@@ -287,6 +287,7 @@ const state = {
   // Screen-off alerts, Android app only. display/exact: Android has granted it.
   alerts: { supported: false, display: false, exact: false },
   widget: { supported: false, canAdd: false, added: false }, // Android app only
+  appVersion: '', // Android app only
   widgetCardSeen: localStorage.getItem(WIDGET_CARD_KEY) === '1',
   workout: null,
   savedAt: -Infinity, // performance.now() of the last saved set
@@ -3661,6 +3662,7 @@ function renderStats() {
         <button class="ghost-btn" data-action="replay-tutorial">Replay app tour</button>
         <a class="ghost-btn help-link" href="https://adamnix.com/privacy" target="_blank" rel="noopener">Privacy policy</a>
       </div>
+      ${state.appVersion ? `<div class="app-version">Just Lift ${escapeHtml(state.appVersion)}</div>` : ''}
     </div>`;
 }
 
@@ -4041,6 +4043,10 @@ if (window.Capacitor?.isNativePlatform?.()) {
   AppPlugin?.addListener('backButton', () => {
     handleBackButton(() => AppPlugin.exitApp());
   });
+  AppPlugin?.getInfo().then(({ version }) => {
+    state.appVersion = version;
+    if (state.activeTab === TAB.stats) render();
+  }).catch(err => console.error('Failed to read the app version', err));
 }
 
 document.addEventListener('visibilitychange', () => {
